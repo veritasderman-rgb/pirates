@@ -210,3 +210,7 @@ export const RELOAD_MIN_CREW = 0.2
 export const MORALE_CREW_LOSS = 0.55
 /** jak rychle háky srovnají rychlost spojených lodí (1/s) */
 export const GRAPPLE_GRIP = 0.6
+/** kam až lano háků povolí, než praskne (násobek BOARD_RANGE) */
+export const GRAPPLE_SLACK = 1.6
+/** rychlost, kterou se spojené lodě přitahují (m/s) */
+export const GRAPPLE_PULL = 2

@@ -135,6 +135,8 @@ export interface ShipState {
   boardingProgress?: number
   /** aktivní boarding: cíl, na který loď vysílá výsadek (persistentní záměr) */
   boardingTargetId?: number
+  /** háky drží: lodě jsou spojené, i když se na chvíli rozestoupí */
+  grappled?: boolean
   /** AI: do kdy se loď odpoutává (nastaveno jednou za bitvu) */
   retreatUntil?: number
   /** AI doktrína ('player' = ovládá hráč, 'surrendered' = spustila vlajku) */

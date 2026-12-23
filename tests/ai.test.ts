@@ -97,6 +97,13 @@ describe('střelivo má důsledky', () => {
     expect(boardingOdds(st.ships[0], st.ships[1])).toBeLessThan(0.4)
   })
 
+  it('háky udrží i loď, která se od kraje dosahu vzdaluje', () => {
+    const st = more([lod(1, 'frigate-albion', 'player', 0, 0, { sailsUp: false }), lod(2, 'frigate-castilla', 'enemy', 55, 0, { doctrine: 'buoy', sailsUp: false, vel: { x: 6, y: 0 } })])
+    sim.applyOrder(st, { kind: 'board', shipId: 1, targetId: 2 })
+    beh(st, 60, () => st.ships[1].boarded || st.ships[0].boardingTargetId === undefined)
+    expect(st.ships[1].boardingProgress ?? 0).toBeGreaterThan(0.5)
+  })
+
   it('háky drží trupy u sebe', () => {
     const st = more([lod(1, 'frigate-albion', 'player', 0, 0, { sailsUp: false }), lod(2, 'merch', 'enemy', 40, 0, { doctrine: 'buoy', sailsUp: false, vel: { x: 6, y: 0 } })])
     sim.applyOrder(st, { kind: 'board', shipId: 1, targetId: 2 })
