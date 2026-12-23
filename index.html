@@ -53,7 +53,12 @@
     #navpad { position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
       z-index: 7; display: grid; grid-template-columns: repeat(3, 34px); grid-auto-rows: 34px;
       gap: 4px; opacity: .85;
-      grid-template-areas: ".  up  ." "left center right" ".  down  ." "zin . zout"; }
+      grid-template-areas: "rl up rr" "left center right" ".  down  ." "zin top zout"; }
+    #navpad .n3d { display: none; } .r3d #navpad .n3d { display: block; }
+    #navpad button[data-nav="rl"] { grid-area: rl; } #navpad button[data-nav="rr"] { grid-area: rr; }
+    #navpad button[data-nav="top"] { grid-area: top; color: #7fd0e0; }
+    #cam-top { position: fixed; right: 9px; top: calc(env(safe-area-inset-top, 0px) + 50px); z-index: 16; width: 44px; height: 40px;
+      font-size: 17px; background: rgba(12,40,48,.85); border: 1px solid #2b4a52; border-radius: 7px; color: #7fd0e0; }
     #navpad button { padding: 0; font-size: 15px; line-height: 1; background: #07222bd8; }
     #navpad button[data-nav="up"] { grid-area: up; }
     #navpad button[data-nav="left"] { grid-area: left; }
@@ -404,6 +409,9 @@
       <button data-nav="down" title="pan down">▼</button>
       <button data-nav="in" title="zoom in">＋</button>
       <button data-nav="out" title="zoom out">－</button>
+      <button data-nav="rl" class="n3d" title="turn camera left">⟲</button>
+      <button data-nav="rr" class="n3d" title="turn camera right">⟳</button>
+      <button data-nav="top" class="n3d" title="view from above">🗺</button>
     </div>
   </div>
   <script type="module" src="/src/boot.ts"></script>

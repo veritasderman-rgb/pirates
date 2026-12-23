@@ -58,6 +58,14 @@ const tier = deviceTier()
 const mobile = tier === 'phone'
 const touch = tier !== 'desktop'
 if (tier === 'tablet') document.body.classList.add('tablet')
+if (use3d) document.body.classList.add('r3d')
+if (use3d && mobile) {
+  // telefon nemá navigační pad: pohled shora dostane vlastní tlačítko
+  const b = document.createElement('button')
+  b.id = 'cam-top'; b.textContent = '🗺'; b.title = t('View from above')
+  b.addEventListener('click', () => plot.toggleTop?.())
+  document.getElementById('app')!.appendChild(b)
+}
 const hud: Hud = mobile
   ? new MobileHud(a => controller.handleAction(a))
   : new Panels(
@@ -130,6 +138,9 @@ const NAV: Record<string, () => void> = {
   in: () => plot.zoomStep(1.18),
   out: () => plot.zoomStep(1 / 1.18),
   center: () => plot.recenter(),
+  rl: () => plot.orbit?.(-0.07, 0),
+  rr: () => plot.orbit?.(0.07, 0),
+  top: () => plot.toggleTop?.(),
 }
 let navTimer = 0
 const stopNav = (): void => { if (navTimer) { clearInterval(navTimer); navTimer = 0 } }
@@ -140,7 +151,7 @@ navpad?.addEventListener('pointerdown', e => {
   const fn = NAV[b.dataset.nav ?? '']
   if (!fn) return
   fn()
-  if (b.dataset.nav !== 'center') { stopNav(); navTimer = window.setInterval(fn, 55) }
+  if (b.dataset.nav !== 'center' && b.dataset.nav !== 'top') { stopNav(); navTimer = window.setInterval(fn, 55) }
 })
 window.addEventListener('pointerup', stopNav)
 window.addEventListener('pointercancel', stopNav)
@@ -634,9 +645,11 @@ function showBriefing(sc: Scenario): void {
     + `<div class="brief">${esc(sc.briefing)}</div>`
     + (sc.id === 'skirmish' ? '' : `<div id="ship-pick">${shipCardHtml(sc)}</div>`)
     + (touch
-      ? `<div class="hint">${t('Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = pan</b> · <b>pinch = zoom</b> · <b>double-tap = centre</b> · the buttons around the edges handle sails, oars, fire and shot type.')}</div>`
+      ? `<div class="hint">${t(use3d
+        ? 'Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = turn and tilt the camera</b> · <b>two fingers = zoom, twist and pan</b> · <b>double-tap = centre</b> · <b>🗺 = view from above</b>.'
+        : 'Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = pan</b> · <b>pinch = zoom</b> · <b>double-tap = centre</b> · the buttons around the edges handle sails, oars, fire and shot type.')}</div>`
       : `<div class="hint">${t('Controls: click your own ship = select · click a target = lock on · click water = set course · <b>drag = pan the map</b> · wheel = zoom · <b>buttons at right (arrows/＋/－/◎) = pan, zoom and centre on ship</b> · space = pause · W sails · E oars · Q/R broadside · A auto · 1/2/3 shot type')}</div>`)
-    + (use3d && !touch ? `<div class="hint">${t('3D: drag with the <b>right button</b> = turn and tilt the camera.')}</div>` : '')
+    + (use3d && !touch ? `<div class="hint">${t('3D: drag with the <b>right button</b> = turn and tilt the camera · <b>🗺</b> = view from above.')}</div>` : '')
     + `<button id="btn-start">${t('SET SAIL')}</button>`)
   wireBriefMedia(el)
   el.querySelector('#ship-pick')?.addEventListener('click', e => {

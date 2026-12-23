@@ -67,6 +67,9 @@ export class Plot3D implements Renderer {
   private yaw = 0.6
   private pitchOff = 0
   private camTarget = new THREE.Vector3()
+  /** kam kamera dojíždí po přepnutí pohledu shora; ruční zásah přejezd zruší */
+  private glide: { dist: number; yaw: number; pitchOff: number } | null = null
+  private beforeTop: { dist: number; yaw: number; pitchOff: number } | null = null
   private followId: number | null = null
   private userPanned = false
   private view = new SimView()
@@ -393,6 +396,7 @@ export class Plot3D implements Renderer {
   follow(id: number | null): void { this.followId = id; this.userPanned = false }
 
   zoomStep(factor: number): void {
+    this.glide = null
     this.dist = Math.min(DIST_MAX, Math.max(DIST_MIN, this.dist / factor))
   }
   panByScreen(dxPx: number, dyPx: number): void {
@@ -405,9 +409,20 @@ export class Plot3D implements Renderer {
     this.camTarget.x -= dxPx * wpp * rx + fy * -rz
     this.camTarget.z -= dxPx * wpp * rz + fy * rx
   }
+  orbit(yaw: number, pitch: number): void {
+    this.glide = null
+    this.yaw += yaw
+    this.pitchOff = Math.max(-0.9, Math.min(0.9, this.pitchOff + pitch))
+  }
+  toggleTop(): void {
+    if (this.beforeTop) { this.glide = this.beforeTop; this.beforeTop = null; return }
+    this.beforeTop = { dist: this.dist, yaw: this.yaw, pitchOff: this.pitchOff }
+    // nejbližší celá otočka, ať se kamera netočí dokola
+    this.glide = { dist: 1500 * Math.min(1.6, Math.max(1, 0.9 / this.camera.aspect)), yaw: Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI, pitchOff: 0.4 }
+  }
   recenter(): void {
     this.userPanned = false
-    this.pitchOff = 0
+    this.pitchOff = this.beforeTop ? 0.4 : 0
     const f = this.state?.ships.find(s => s.id === this.followId)
     if (f) { const p = this.w3(this.rpos(f)); this.camTarget.set(p.x, 0, p.z) }
   }
@@ -705,7 +720,7 @@ export class Plot3D implements Renderer {
     this.hemi.intensity = l.ambient * (1.5 - s * 0.35)
     this.ambient.copy(this.hemi.color).multiplyScalar(0.42)
     const f = this.scene.fog as THREE.Fog
-    f.color.copy(sky.fog); f.near = 1200 - s * 700; f.far = this.fogFar() * 1.25
+    f.color.copy(sky.fog); f.near = 1200 - s * 700 + this.camera.position.y; f.far = this.fogFar() * 1.25 + this.camera.position.y
     this.renderer.setClearColor(sky.fog, 1)
     // společné světlo salvy: poblikává, dokud běží záblesky po boku
     const on = this.muzzleUntil - t
@@ -824,6 +839,14 @@ export class Plot3D implements Renderer {
   }
 
   private updateCamera(st: SimState, dt: number): void {
+    if (this.glide) {
+      const g = this.glide, k = 1 - Math.exp(-dt * 6)
+      this.dist *= Math.pow(g.dist / this.dist, k)
+      this.yaw += (g.yaw - this.yaw) * k
+      this.pitchOff += (g.pitchOff - this.pitchOff) * k
+      if (Math.abs(Math.log(g.dist / this.dist)) < 0.004 && Math.abs(g.yaw - this.yaw) < 0.004
+        && Math.abs(g.pitchOff - this.pitchOff) < 0.004) this.glide = null
+    }
     if (this.followId !== null && !this.userPanned) {
       const f = st.ships.find(s => s.id === this.followId)
       if (f) {
@@ -849,15 +872,15 @@ export class Plot3D implements Renderer {
       e.preventDefault()
       this.zoomStep(e.deltaY < 0 ? 1.12 : 1 / 1.12)
     }, { passive: false })
-    // jeden ukazatel = posun, pravé tlačítko (nebo Alt) = otáčení a sklon kamery;
-    // druhý prst je pinch (zoom řeší TouchInput) a posun se do něj neplete
+    // myš: tažení = posun, pravé tlačítko (nebo Alt) = otáčení a sklon kamery.
+    // prst: tažení = otáčení a sklon; zoom, natočení a posun dvěma prsty řeší TouchInput
     let armed = false, moved = false, orbit = false, last = { x: 0, y: 0 }
     let active: number | null = null
     const pointers = new Set<number>()
     this.canvas.addEventListener('pointerdown', e => {
       pointers.add(e.pointerId)
       if (pointers.size === 1) {
-        armed = true; moved = false; orbit = e.button === 2 || e.altKey; active = e.pointerId
+        armed = true; moved = false; orbit = e.pointerType === 'touch' || e.button === 2 || e.altKey; active = e.pointerId
         last = { x: e.clientX, y: e.clientY }
       } else { armed = false; active = null }
     })
@@ -866,10 +889,8 @@ export class Plot3D implements Renderer {
       const dx = e.clientX - last.x, dy = e.clientY - last.y
       if (!moved && Math.hypot(dx, dy) < 5) return
       moved = true
-      if (orbit) {
-        this.yaw -= dx * 0.006
-        this.pitchOff = Math.max(-0.9, Math.min(0.9, this.pitchOff + dy * 0.005))
-      } else this.panByScreen(dx, dy)
+      if (orbit) this.orbit(-dx * 0.006, dy * 0.005)
+      else this.panByScreen(dx, dy)
       last = { x: e.clientX, y: e.clientY }
     })
     const release = (e: PointerEvent): void => {

@@ -19,4 +19,8 @@ export interface Renderer {
   panByScreen(dxPx: number, dyPx: number): void
   zoomStep(factor: number): void
   recenter(): void
+  /** jen 3D: otočení kamery kolem středu a změna sklonu (rad) */
+  orbit?(yaw: number, pitch: number): void
+  /** jen 3D: přepne pohled shora (sever nahoře) a zpět */
+  toggleTop?(): void
 }
