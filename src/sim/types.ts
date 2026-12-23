@@ -156,6 +156,8 @@ export interface ShipState {
    * který disguise smaže. Chybí-li, hlásí se skutečná classId.
    */
   disguise?: string
+  /** zajatá loď z hráčovy flotily, která misi doprovází */
+  escort?: true
 }
 
 /** Letící dělová koule. */
@@ -171,6 +173,8 @@ export interface Ball {
   range: number
   /** poškození koule (po odečtu palby/výcviku) */
   damage: number
+  /** id lodi, která kouli vypálila (statistiky bitvy) */
+  from?: number
 }
 
 // ---------- vítr a terén ----------
@@ -311,6 +315,8 @@ export interface Trigger {
   id: string
   once: boolean
   fired?: boolean
+  /** hlášky triggeru nejsou namluvené (volby v kampani) → bez voiceId */
+  silent?: boolean
   conditions: TriggerCondition[]
   actions: TriggerAction[]
 }
@@ -328,6 +334,8 @@ export interface Scenario {
   id: string
   title: string
   briefing: string
+  /** odstavce pod briefingem: co se změnilo po hráčových rozhodnutích */
+  notes?: string[]
   seed: number
   wind: WindConfig
   islands?: Island[]
@@ -336,6 +344,47 @@ export interface Scenario {
   triggers: Trigger[]
   /** barva hladiny/atmosféry (css) */
   ambient?: string
+}
+
+// ---------- statistiky bitvy ----------
+
+/** Rána, kterou loď dostala v jednu chvíli (podíly 0–1). */
+export interface Blow {
+  hull: number
+  crew: number
+  t: number
+  /** id střelce; null = víc lodí naráz (nebo nikdo) */
+  by: number | null
+}
+
+/** Průběžné součty za vlajkovou loď hráče (viz sim/stats.ts). */
+export interface BattleStats {
+  /** boční salvy / výstřely stíhacích děl */
+  salvos: number
+  chasers: number
+  /** součet vzdáleností bočních salv (m) → průměr */
+  rangeSum: number
+  /** vypálené a zasahující koule podle střeliva */
+  shots: Record<ShotType, number>
+  hits: Record<ShotType, number>
+  /** koule, které prolétly podél osy lodi */
+  rakesDealt: number
+  rakesTaken: number
+  hitsTaken: number
+  /** body trupu ubrané nepříteli: vlajkovou lodí / zbytkem eskadry */
+  dmgFlag: number
+  dmgAllies: number
+  /** s v boji, z toho v návětří a v závětří nejbližšího nepřítele */
+  fightTime: number
+  gageTime: number
+  leeTime: number
+  /** interní: čas dalšího vzorku větru */
+  windAt: number
+  /** podíl trupu ztracený o mělčiny */
+  aground: number
+  /** největší rána; blow = interní, ta právě probíhající */
+  worst: Blow
+  blow: Blow
 }
 
 // ---------- celkový stav ----------
@@ -357,6 +406,7 @@ export interface SimState {
   objectives: Objective[]
   outcome: 'running' | 'win' | 'lose'
   scenarioId: string
+  stats: BattleStats
 }
 
 // ---------- API enginu ----------
@@ -389,7 +439,8 @@ export interface ShipCondition {
 }
 
 export type WorkerInMsg =
-  | { kind: 'init'; scenarioId: string; upgrades?: ShipMods; flagshipClass?: string; condition?: ShipCondition; scenario?: Scenario; lang?: 'en' | 'cs' }
+  /** scénář jde vždy hotový a anglicky (data/prepare.ts, skirmish); jazyk doplní worker */
+  | { kind: 'init'; scenario: Scenario; upgrades?: ShipMods; flagshipClass?: string; condition?: ShipCondition; lang?: 'en' | 'cs' }
   | { kind: 'order'; order: Order }
   | { kind: 'setCompression'; factor: number }
   | { kind: 'snapshotRequest' }

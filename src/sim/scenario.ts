@@ -53,6 +53,7 @@ export function spawnShip(state: SimState, spec: ShipSpec): ShipState {
     mods: spec.mods,
     desc: spec.desc,
     disguise: spec.disguise,
+    escort: spec.escort,
   }
   state.ships.push(ship)
   return ship
@@ -179,7 +180,7 @@ export function updateTriggers(state: SimState, scenario: Scenario): void {
       let spoken = 0
       for (const a of trg.actions) {
         const dialogue = a.kind === 'comm' || a.kind === 'message'
-        const voiceId = dialogue
+        const voiceId = dialogue && !trg.silent
           ? `${scenario.id}-${trg.id}${spoken++ ? `-${spoken}` : ''}`
           : undefined
         runAction(state, a, voiceId)

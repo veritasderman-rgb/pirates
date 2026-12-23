@@ -9,13 +9,19 @@
  *   šalupa      kontrola, jak moc záleží na lodi (hra ji už do větších misí nepustí)
  *   bez rozkazů přidělená loď, hráč nedělá nic
  *
+ * `--volby rourke=release,herrera=letter` přidá následky rozhodnutí z kampaně,
+ * `--doprovod brig-pirate` zajatou loď po boku hráče (v misích, kam smí).
+ *
  * `--kontrola` vrátí chybový kód, když mise vypadne z cílového pásma.
  */
 import { sim } from '../src/sim/engine'
 import { SCENARIOS } from '../src/data/missions'
 import { SIM_DT } from '../src/sim/constants'
 import { botKapitan, botKoule, botKorist } from './bot'
-import { computeReward } from '../src/data/profile'
+import { computeReward, pristineCondition, type PrizeShip } from '../src/data/profile'
+import { prepareScenario } from '../src/data/prepare'
+import { prizeValue, takePrizes } from '../src/data/prizes'
+import { CHOICES } from '../src/data/choices'
 import { applyFlagshipLoadout } from '../src/sim/loadout'
 import { desiredHeading } from '../src/sim/physics'
 import { steerClear } from '../src/sim/terrain'
@@ -34,10 +40,10 @@ if (process.env.EXP) new Function('S', process.env.EXP)(SCENARIOS)
 const BOTI = { koule: botKoule, korist: botKorist, kapitan: botKapitan }
 type Kdo = keyof typeof BOTI
 
-interface Vysledek { win: boolean; t: number; dublony: number; trup: number; posadka: number }
+interface Vysledek { win: boolean; t: number; dublony: number; koristi: number; vykup: number; trup: number; posadka: number }
 
 function hra(id: string, cls: string | undefined, k: number, bot: false | Kdo): Vysledek {
-  const sc = SCENARIOS[id]
+  const sc = prepareScenario(SCENARIOS[id], { decisions: volby, escort: doprovod })
   const st = sim.create({ ...sc, seed: (sc.seed + k * 7919) >>> 0 })
   if (cls) applyFlagshipLoadout(st, cls)
   for (let i = 0; i < 2400 / SIM_DT; i++) {
@@ -58,15 +64,19 @@ function hra(id: string, cls: string | undefined, k: number, bot: false | Kdo): 
   }
   if (process.env.LADENI) console.log(id, k, st.outcome, Math.round(st.t), st.ships.map(s => `${s.name}:${s.destroyed ? 'X' : s.surrendered ? 'S' : Math.round(s.hull)}`).join(' '))
   const vlajka = st.ships.find(s => s.side === 'player' && s.name === sc.ships.find(x => x.doctrine === 'player')?.name)
+  // cena obsazených lodí, jako by je hráč všechny prodal
+  const kapsa = { prizes: [], pending: [] as PrizeShip[] } as unknown as Parameters<typeof takePrizes>[0]
+  const vykup = st.outcome === 'win' ? takePrizes(kapsa, sc, st.ships, false).reduce((a, p) => a + prizeValue(p), 0) : 0
   const nepr = st.ships.filter(s => s.side === 'enemy')
   const win = st.outcome === 'win'
   return {
     win, t: st.t,
     dublony: computeReward({
-      missionId: id, win, prizes: nepr.filter(s => s.boarded).length,
+      missionId: id, win,
       struck: nepr.filter(s => s.surrendered && !s.boarded && !s.destroyed).length,
       enemySunk: nepr.filter(s => s.destroyed).length, objectivesDone: st.objectives.filter(o => o.state === 'done').length,
-    }, false).total,
+    }, false).total + vykup,
+    koristi: win ? kapsa.pending.length : 0, vykup,
     trup: vlajka ? Math.max(0, vlajka.hull / (vlajka.hullMax ?? 1)) : 0,
     posadka: vlajka?.subsystems.crew ?? 0,
   }
@@ -79,6 +89,12 @@ const arg = (n: string): string | undefined => {
 const N = Number(arg('--n') ?? 20)
 const jen = arg('--mise')?.split(',')
 const pilot = (arg('--bot') ?? 'kapitan') as Kdo
+const volby: Record<string, string> = Object.fromEntries((arg('--volby') ?? '').split(',').filter(Boolean).map(x => x.split('=')))
+for (const [k, v] of Object.entries(volby)) {
+  if (!CHOICES.find(c => c.id === k)?.options.some(o => o.id === v)) throw new Error(`Neznámá volba ${k}=${v}`)
+}
+const trida = arg('--doprovod')
+const doprovod: PrizeShip | null = trida ? { id: 'p1', name: 'Doprovod', classId: trida, condition: pristineCondition(), rate: 1 } : null
 const kontrola = process.argv.includes('--kontrola')
 
 /** `--strelivo`: celá cesta řetěz → kartáče → boarding proti samým plným koulím */
@@ -94,7 +110,8 @@ if (process.argv.includes('--strelivo')) {
   }
   for (const kdo of ['kapitan', 'korist'] as const) {
     const r = celkem[kdo]
-    console.log(`celkem ${kdo}: výher ${Math.round(100 * r.filter(x => x.win).length / r.length)} %, ${Math.round(pr(r, x => x.dublony))} dublonů na hru, trup ${pr(r, x => x.trup).toFixed(2)}, posádka ${pr(r, x => x.posadka).toFixed(2)}`)
+    console.log(`celkem ${kdo}: výher ${Math.round(100 * r.filter(x => x.win).length / r.length)} %, ${Math.round(pr(r, x => x.dublony))} dublonů na hru, trup ${pr(r, x => x.trup).toFixed(2)}, posádka ${pr(r, x => x.posadka).toFixed(2)}`
+      + `, výkup kořisti ${Math.round(r.reduce((a, x) => a + x.vykup, 0) / Math.max(1, r.reduce((a, x) => a + x.koristi, 0)))} za loď`)
   }
   process.exit(0)
 }

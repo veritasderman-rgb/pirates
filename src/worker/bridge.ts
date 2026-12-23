@@ -15,8 +15,8 @@ export class SimBridge {
     }
   }
 
-  start(scenarioId: string, upgrades?: ShipMods, flagshipClass?: string, condition?: ShipCondition, scenario?: Scenario, lang?: 'en' | 'cs'): void {
-    this.post({ kind: 'init', scenarioId, upgrades, flagshipClass, condition, scenario, lang })
+  start(scenario: Scenario, opts: { upgrades?: ShipMods; flagshipClass?: string; condition?: ShipCondition; lang?: 'en' | 'cs' } = {}): void {
+    this.post({ kind: 'init', scenario, ...opts })
   }
   sendOrder(order: Order): void { this.post({ kind: 'order', order }) }
   setCompression(factor: number): void { this.post({ kind: 'setCompression', factor }) }

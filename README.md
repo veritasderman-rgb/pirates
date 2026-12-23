@@ -58,6 +58,36 @@ Botem je kapitán, který velí stejně chytře jako nepřítel (`scripts/bot.ts
 `npm run balance -- --strelivo`: lov kořisti (řetěz → kartáče → boarding) má
 vyhrávat o něco méně než samé plné koule, ale vydělat víc dublonů.
 
+## Kořist, volby a rozbor po bitvě
+
+**Zajatá loď** (`src/data/prizes.ts`). U každé obsazené lodi hráč po výhře
+rozhodne, jestli ji prodá (cena podle třídy a stavu trupu, v průměru kolem 180
+dublonů), nebo si ji nechá. Flotila má dvě místa. Jedna loď z ní může plout
+s hráčem do misí, kde bojuje eskadra (`ESCORT_MISSIONS`); vede ji AI s kořistní
+posádkou. Trup má nejvýš 50 % své třídy a 30 % lodi, se kterou mise počítá,
+salvu nejvýš 50 % a 25 %. První ránu nechává hráči: do té doby se drží u něj. Poškození si nese, oprava stojí víc, než o kolik zvedne
+prodejní cenu, a potopená je pryč. Kořist z opakované mise má sazbu 0,4 napořád.
+
+**Volby** (`src/data/choices.ts`). Po misích 3, 4, 5, 6 a 8 se hráč rozhoduje
+a následek přijde v dalších misích. Volba platí napořád a zaplatí se jednou.
+Novou přidáš jen do dat: text, možnosti a u nich změny lodí, posily, hlášky, vítr
+a odstavec do briefingu. Český překlad patří do `src/i18n/cs-campaign.ts`.
+
+Scénář skládá čistá funkce `prepareScenario` (`src/data/prepare.ts`) na hlavním
+vlákně: mise + následky voleb + doprovod. Worker dostane hotový anglický scénář
+a sám ho přeloží. Hlášky voleb nejsou namluvené, proto mají trigger `silent`.
+
+**Rozbor** (`src/sim/stats.ts`, `src/data/debrief.ts`). Simulace sčítá do
+`SimState.stats` salvy, zásahy, podélné zásahy, návětří a největší ránu vlajkové
+lodi. Nečerpá náhodu, takže průběh bitvy nemění. Větu „co rozhodlo“ vybírá z čísel
+`verdict`.
+
+Obtížnost s následky a doprovodem změříš takhle:
+
+```bash
+npm run balance -- --volby rourke=release,herrera=letter --doprovod brig-pirate
+```
+
 ### Jak bojuje nepřítel (`src/sim/ai.ts`)
 
 - Zdálky míří do návětří cíle, uvnitř dostřelu ho obeplouvá a hledá podélnou salvu.

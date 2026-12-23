@@ -11,7 +11,11 @@ import { AudioManager } from './ui/audio'
 import { SCENARIOS } from './data/missions'
 import { CAMPAIGN_INTRO, DEFEAT_GENERIC, MISSION_STORY } from './data/story'
 import { scoreMission } from './sim/score'
-import { loadProfile, saveProfile, modsFrom, computeReward, upgradeCost, UPGRADE_DEFS, UP_ORDER, SHIPYARD, shipEntry, shipCondition, isDamaged, repairCost, canSailOwn, prefersOwn, type UpKey } from './data/profile'
+import { loadProfile, saveProfile, modsFrom, computeReward, upgradeCost, UPGRADE_DEFS, UP_ORDER, SHIPYARD, shipEntry, shipCondition, isDamaged, repairCost, canSailOwn, prefersOwn, type PrizeShip, type UpKey } from './data/profile'
+import { choiceAfter, choiceById, type Choice } from './data/choices'
+import { prepareScenario } from './data/prepare'
+import { conditionOf, settleEscort, settlePending, takePrizes } from './data/prizes'
+import { debriefHtml, decisionsHtml, escortCardHtml, fleetClick, fleetHtml, mountChoice, mountPrizes } from './ui/aftermath'
 import { CAMPAIGN_NODES, CAMPAIGN_ISLES, isMissionUnlocked, isPaidMission } from './data/campaign'
 import { isOwned, applyOwnDevFlag, isDevOwned, saveLicense, PAYWALL_ENABLED, STORE_PRICE_LABEL, UNLOCK_PERKS } from './data/entitlement'
 import { buildSkirmish, SKIRMISH_PLAYER_SHIPS, SKIRMISH_ENEMY_SHIPS, WEATHER_LABEL, MAP_LABEL, type SkirmishOptions, type Weather, type SkirmishMap } from './data/skirmish'
@@ -82,6 +86,8 @@ if (touch) new TouchInput(canvas, plot)
 
 // kapitánský profil (dublony + upgrady) — nese se mezi misemi (localStorage)
 let profile = loadProfile()
+// okno zavřené na obrazovce výsledku: nerozhodnutá kořist se prodá
+if (settlePending(profile)) saveProfile(profile)
 
 // DEV: odemknutí všech misí pro testování. `?unlock=all` zapne (a uloží, takže
 // platí i po přenačtení), `?unlock=off` vypne. Neovlivňuje odměny ani postup.
@@ -111,18 +117,24 @@ const commissionShip = (id: string): string =>
 let sailingOwn = false
 /** loď se mění v už otevřeném briefingu — nové 'ready' ho nesmí otevřít znovu */
 let keepBriefing = false
+/** scénář kampaně, jak odešel do workeru (anglicky; jména kořisti) */
+let sentScenario: Scenario | null = null
 
 const startMission = (id: string, own = prefersOwn(profile.flagship, commissionShip(id))): void => {
   sailingOwn = own && canSailOwn(profile.flagship, commissionShip(id))
   // vylepšení (děla, posádka…) platí pro obě lodi, opotřebení jen pro vlastní
-  if (sailingOwn) bridge.start(id, modsFrom(profile.up), profile.flagship, shipCondition(profile, profile.flagship), undefined, uiLang)
-  else bridge.start(id, modsFrom(profile.up), undefined, undefined, undefined, uiLang)
+  const ownShip = sailingOwn ? { flagshipClass: profile.flagship, condition: shipCondition(profile, profile.flagship) } : {}
+  // do scénáře se promítnou dřívější rozhodnutí a zajatá loď, která jde s hráčem
+  sentScenario = prepareScenario(SCENARIOS[id], {
+    decisions: profile.decisions, escort: profile.prizes.find(s => s.id === profile.escort),
+  })
+  bridge.start(sentScenario, { upgrades: modsFrom(profile.up), ...ownShip, lang: uiLang })
 }
 
 // skirmish: hotový scénář se posílá přímo do workeru; žádné kampaňové upgrady
 // ani opotřebení (čistý, férový souboj s vybranou lodí). Poslední drží REPLAY.
 let lastSkirmish: Scenario | null = null
-const startSkirmish = (sc: Scenario): void => { lastSkirmish = sc; sailingOwn = false; bridge.start(sc.id, undefined, undefined, undefined, sc, uiLang) }
+const startSkirmish = (sc: Scenario): void => { lastSkirmish = sc; sailingOwn = false; bridge.start(sc, { lang: uiLang }) }
 
 const audio = new AudioManager()
 audio.setMenuMode(true)
@@ -327,6 +339,15 @@ function showIntro(onDone: () => void): void {
 }
 
 function showCampaignMap(): void {
+  // hráč odešel z výsledku bez odpovědi → nejdřív rozhodnutí, pak mapa
+  const open = profile.openChoice && choiceById(profile.openChoice)
+  if (open) {
+    const el = overlay(`<div id="choice"></div><button id="btn-choice" disabled>${t('CAMPAIGN MAP')}</button>`)
+    const go = el.querySelector<HTMLButtonElement>('#btn-choice')!
+    mountChoice(el.querySelector('#choice')!, profile, open, () => { saveProfile(profile); go.disabled = false })
+    go.addEventListener('click', () => { el.remove(); showCampaignMap() })
+    return
+  }
   const cleared = new Set(profile.cleared)
   const byId = new Map(CAMPAIGN_NODES.map(n => [n.id, n]))
   const avail = (n: typeof CAMPAIGN_NODES[number]): boolean =>
@@ -581,7 +602,9 @@ function showOutfitting(): void {
       + `<div class="hint">${t('Spend doubloons on a <b>stronger hull</b> (shipyard), <b>upgrades</b> for the one you command, or <b>repairs</b> after a hard fight. Upgrades and damage both carry through the campaign.')} ${t('The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.')}</div>`
       + `<h2>${t('Shipyard — flagship')}</h2>${ships}`
       + repairHtml
+      + `<div id="fleet">${fleetHtml(profile)}</div>`
       + `<h2>${t('Flagship outfitting')}</h2>${rows}`
+      + decisionsHtml(profile)
       + `<div style="margin-top:12px"><button id="btn-back">${t('← BACK TO MAP')}</button></div>`
     box.querySelectorAll<HTMLButtonElement>('button[data-hull]').forEach(b =>
       b.addEventListener('click', () => {
@@ -607,6 +630,9 @@ function showOutfitting(): void {
       if (profile.money >= cost) {
         profile.money -= cost; delete profile.condition[profile.flagship]; saveProfile(profile); draw()
       }
+    })
+    box.querySelector('#fleet')!.addEventListener('click', e => {
+      if (fleetClick(profile, e.target as HTMLElement)) { saveProfile(profile); draw() }
     })
     box.querySelector('#btn-back')!.addEventListener('click', () => { el.remove(); showCampaignMap() })
   }
@@ -636,6 +662,7 @@ function shipCardHtml(sc: Scenario): string {
   return `<h3 class="ship-pick-h">${esc(tp('You sail aboard {s}', { s: shipName }))}</h3>`
     + `<div class="ship-pick">${card(false, need)}${eligible ? card(true, own) : ''}</div>`
     + (eligible ? '' : `<div class="hint">${esc(tp('Your own {s} stays in port — too light for this commission. Your upgrades sail with you all the same.', { s: t(SHIP_CLASSES[own]?.name ?? own) }))}</div>`)
+    + escortCardHtml(sc, profile)
 }
 
 function showBriefing(sc: Scenario): void {
@@ -645,6 +672,7 @@ function showBriefing(sc: Scenario): void {
     + `<h2>${esc(sc.title)}</h2>`
     + (prolog ? `<div class="brief story">${esc(prolog)}</div>` : '')
     + `<div class="brief">${esc(sc.briefing)}</div>`
+    + (sc.notes?.length ? `<div class="notes"><h3>${t('Since you last put to sea')}</h3>${sc.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : '')
     + (sc.id === 'skirmish' ? '' : `<div id="ship-pick">${shipCardHtml(sc)}</div>`)
     + (touch
       ? `<div class="hint">${t(use3d
@@ -655,10 +683,14 @@ function showBriefing(sc: Scenario): void {
     + `<button id="btn-start">${t('SET SAIL')}</button>`)
   wireBriefMedia(el)
   el.querySelector('#ship-pick')?.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-own]')
-    if (!b || (b.dataset.own === '1') === sailingOwn) return
+    const own = (e.target as HTMLElement).closest<HTMLElement>('[data-own]')
+    const mate = (e.target as HTMLElement).closest<HTMLElement>('[data-escort]')
+    if (mate) {
+      profile.escort = profile.escort === mate.dataset.escort ? null : mate.dataset.escort!
+      if (!allUnlocked) saveProfile(profile)
+    } else if (!own || (own.dataset.own === '1') === sailingOwn) return
     keepBriefing = true
-    startMission(sc.id, b.dataset.own === '1')
+    startMission(sc.id, own ? own.dataset.own === '1' : sailingOwn)
     el.querySelector('#ship-pick')!.innerHTML = shipCardHtml(sc)
   })
   // dabing: prolog a briefing namluví vypravěč hned po otevření obrazovky
@@ -679,6 +711,9 @@ function showOutcome(state: SimState): void {
   const win = state.outcome === 'win'
   // skirmish je mimo kampaň: nikdy nesahá do profilu (dublony, cleared, kondice)
   const isSkirmish = currentMissionId === 'skirmish'
+  // v DEV režimu se rozhoduje nad kopií: tlačítka fungují, profil zůstane
+  const book = allUnlocked ? structuredClone(profile) : profile
+  const save = (): void => { if (!allUnlocked) saveProfile(book) }
   const objs = state.objectives.map(o => {
     const m = o.state === 'done' ? '■' : o.state === 'failed' ? '✗' : '□'
     return `<div class="obj ${o.state}">${m} ${esc(o.text)}</div>`
@@ -690,14 +725,12 @@ function showOutcome(state: SimState): void {
   // změnit skutečný postup, dublony ani opotřebení lodi
   const survivor = sailingOwn && state.ships.find(s => s.doctrine === 'player' && !s.destroyed && s.classId === profile.flagship)
   if (survivor && !allUnlocked && !isSkirmish) {
-    const hpFull = survivor.hullMax ?? SHIP_CLASSES[survivor.classId]?.hullPoints ?? 100
-    const ss = survivor.subsystems
-    profile.condition[profile.flagship] = {
-      hull: Math.max(0, Math.min(1, survivor.hull / hpFull)),
-      rigging: ss.rigging, rudder: ss.rudder, gunsPort: ss.gunsPort, gunsStbd: ss.gunsStbd, crew: ss.crew,
-    }
+    profile.condition[profile.flagship] = conditionOf(survivor)
     saveProfile(profile)
   }
+  // doprovod z flotily: poškození si nese, potopený je pryč
+  const mateName = t(book.prizes.find(s => s.id === book.escort)?.name ?? '')
+  const mateFate = isSkirmish ? 'none' : settleEscort(book, state.ships, win)
   const prizes = state.ships.filter(s => s.boarded && s.side !== 'player').length
   const sunk = state.ships.filter(s => s.destroyed && s.side === 'enemy').length
   const struck = state.ships.filter(s => s.surrendered && !s.boarded && !s.destroyed && s.side === 'enemy').length
@@ -709,22 +742,27 @@ function showOutcome(state: SimState): void {
   })
   // ekonomika: odměna v dublonech (plná jen při prvním dokončení mise) — ne pro skirmish
   let rewardHtml = ''
+  let taken: PrizeShip[] = []
+  let choice: Choice | null = null
   if (win && !isSkirmish) {
-    const already = profile.cleared.includes(currentMissionId)
+    const already = book.cleared.includes(currentMissionId)
     const rew = computeReward({
-      missionId: currentMissionId, win: true, enemySunk: sunk, prizes, struck,
+      missionId: currentMissionId, win: true, enemySunk: sunk, struck,
       objectivesDone: state.objectives.filter(o => o.state === 'done').length,
     }, already)
-    if (!allUnlocked) {
-      profile.money += rew.total
-      if (!already) profile.cleared.push(currentMissionId)
-      saveProfile(profile)
+    book.money += rew.total
+    if (!already) book.cleared.push(currentMissionId)
+    if (sentScenario) {
+      taken = takePrizes(book, sentScenario, state.ships, already)
+      choice = choiceAfter(currentMissionId, state.ships, sentScenario.ships, book.decisions)
+      if (choice) book.openChoice = choice.id
     }
     rewardHtml = `<div class="score"><div class="stot">${t('Plunder:')} <b>+${rew.total} 🪙</b>`
-      + (allUnlocked ? ` <span class="dim">${t('(dev — not saved)')}</span>` : ` ${t('· treasury:')} ${profile.money} 🪙`) + `</div>`
+      + (allUnlocked ? ` <span class="dim">${t('(dev — not saved)')}</span>` : ` ${t('· treasury:')} <span id="purse">${book.money}</span> 🪙`) + `</div>`
       + rew.parts.map(p => `<div class="row"><span>${esc(p.label)}</span><span class="ok">${p.coins ? '+' + p.coins : ''}</span></div>`).join('')
       + `</div>` + (allUnlocked ? '' : `<div class="hint">${t('Prizes (captured ships) earn more than sinking — at port, spend doubloons to upgrade your flagship.')}</div>`)
   }
+  save()
   const story = MISSION_STORY[currentMissionId]
   const epilogEn = win ? story?.epilog : (story?.epilogLose ?? DEFEAT_GENERIC)
   const epilog = epilogEn && t(epilogEn)
@@ -736,12 +774,33 @@ function showOutcome(state: SimState): void {
     + menuImg(win ? SCREEN_IMG.win : SCREEN_IMG.lose)
     + `<div class="brief">${tp('Mission ended at {t}.', { t: fmtTime(state.t) })}</div>`
     + objs
+    + (mateFate === 'none' ? '' : `<div class="obj ${mateFate === 'back' ? 'done' : 'failed'}">${esc(tp(mateFate === 'back' ? '{s} came home with you.' : '{s} is lost.', { s: mateName }))}</div>`)
+    + `<div id="prizes"></div>`
+    + debriefHtml(state)
     + (win ? scoreHtml : '')
     + rewardHtml
     + (epilog ? `<div class="brief story">${esc(epilog)}</div>` : '')
-    + `<div style="margin-top:14px"><button id="btn-again">${t('REPLAY')}</button> `
+    + `<div id="choice"></div>`
+    + `<div id="leave" style="margin-top:14px"><button id="btn-again">${t('REPLAY')}</button> `
     + (isSkirmish ? `<button id="btn-newsk">${t('⚔ NEW SKIRMISH')}</button> ` : (win ? `<button id="btn-port">${t('🛠 PORT')}</button> ` : ''))
     + `<button id="btn-menu">${t('CAMPAIGN MAP')}</button></div>`)
+  mountPrizes(el.querySelector('#prizes')!, book, taken, () => {
+    save()
+    const purse = el.querySelector('#purse')
+    if (purse) purse.textContent = `${book.money}`
+  })
+  // dokud hráč nerozhodne, z výsledku se neodchází
+  const leave = el.querySelectorAll<HTMLButtonElement>('#leave button')
+  if (choice) {
+    leave.forEach(b => { b.disabled = true })
+    mountChoice(el.querySelector('#choice')!, book, choice, () => {
+      save()
+      leave.forEach(b => { b.disabled = false })
+      const purse = el.querySelector('#purse')
+      if (purse) purse.textContent = `${book.money}`
+    })
+  }
+  leave.forEach(b => b.addEventListener('click', () => { if (settlePending(book)) save() }))
   // dabing: vypravěč přečte epilog mise (skirmish žádný nemá). Vítěznou hlášku
   // z téhož snapshotu (např. „strikes her colours") nechá dohrát — epilog se
   // zařadí ZA ni, ne přes ni.
@@ -824,7 +883,8 @@ void (async (): Promise<void> => {
   const requested = new URLSearchParams(location.search).get('mission')
   const progressOk = requested && (allUnlocked || isMissionUnlocked(requested, profile.cleared))
   const payOk = requested && (!isPaidMission(requested) || owned())
-  if (requested && SCENARIOS[requested] && progressOk && payOk) { startMission(requested); return }
+  // nezodpovězená volba má přednost: ukáže ji mapa
+  if (requested && SCENARIOS[requested] && progressOk && payOk && !profile.openChoice) { startMission(requested); return }
   // vstupní karta (volba jazyka) → případný úvodní film → kampaňová mapa
   const forceIntro = new URLSearchParams(location.search).get('intro') === '1'
   showEntry(() => {

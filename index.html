@@ -200,6 +200,22 @@
     .score .ok { color: #6fd06a; }
     .score .bad { color: #e0603a; }
     .dim { color: #6a8a90; }
+    /* po bitvě: rozbor, kořist, volba; následky rozhodnutí v briefingu */
+    .debrief, .prizes, .choice, .notes { margin: 12px 0; padding: 10px 12px; border: 1px solid #1c4a55; }
+    .debrief h3, .prizes h3, .choice h3, .notes h3 { margin: 0 0 6px; font-size: 13px; color: #d8c24f; }
+    .debrief p, .choice p, .notes p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+    .debrief dl { margin: 0; font-size: 12px; }
+    .debrief dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-top: 1px solid #143a45; }
+    .debrief dt { color: #8fb0b8; white-space: nowrap; } .debrief dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+    .prize { padding: 6px 0; font-size: 13px; } .prize + .prize { border-top: 1px solid #143a45; }
+    .prize .ok { display: block; color: #6fd06a; margin-top: 3px; } .prize small { color: #6a8a90; }
+    .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .choice { border-color: #d8c24f; }
+    .choice button { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 9px 11px; }
+    .choice button b { display: block; font-size: 13px; } .choice button i { color: #d8c24f; font-style: normal; }
+    .choice button small { display: block; margin-top: 3px; font-size: 12px; color: #a9c8ce; line-height: 1.4; }
+    .notes { border-left: 3px solid #d8c24f; } .notes p:last-child { margin-bottom: 0; }
+    .mobile .overlay .acts button { min-height: 44px; }
     /* kampaňová mapa */
     .overlay .box.wide { max-width: 920px; }
     .cm-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0;
