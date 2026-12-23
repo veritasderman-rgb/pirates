@@ -7,11 +7,11 @@ import type { ShipState, SimState } from './types'
 import {
   SURRENDER_MORALE, SURRENDER_CHANCE, SURRENDER_COOLDOWN,
   SURRENDER_GUNS_OUT_BONUS, BOARD_RANGE, BOARD_PROGRESS_RATE,
-  BOARD_DEF_CASUALTY, BOARD_ATK_CASUALTY, BOARD_DEF_MORALE, BOARD_ABORT_CREW,
+  BOARD_DEF_CASUALTY, BOARD_ATK_CASUALTY, BOARD_DEF_MORALE, BOARD_ABORT_CREW, GRAPPLE_GRIP,
 } from './constants'
 import { rand } from './rng'
 import { TXT } from './text'
-import { dist } from './vec'
+import { add, dist, scale, sub } from './vec'
 import { effectiveGuns } from './weapons'
 import { SHIP_CLASSES } from '../data/defs'
 
@@ -80,7 +80,10 @@ export function updateSurrender(state: SimState, dt: number): void {
 
 /** Síla útočníkova výsadku vs. odpor obránce (vzdaná loď se skoro nebrání). */
 function boardStrength(from: ShipState, target: ShipState): { atk: number; def: number } {
+  // velikost posádek: 45 mužů ze šalupy řadovou loď nepřepadne jako rovný rovného
+  const size = Math.sqrt((SHIP_CLASSES[from.classId]?.crew ?? 100) / (SHIP_CLASSES[target.classId]?.crew ?? 100))
   const atk = Math.max(0.03, from.subsystems.crew) * Math.max(0.15, from.morale) * (from.mods?.board ?? 1)
+    * Math.max(0.5, Math.min(1.6, size))
   const def = target.surrendered ? 0.08
     : Math.max(0.03, target.subsystems.crew) * Math.max(0.1, target.morale)
   return { atk, def }
@@ -120,6 +123,12 @@ export function board(state: SimState, from: ShipState, targetId: number): void 
       voiceId: 'bark-grapples',
     })
   }
+  if (target.doctrine === 'player' && !already) {
+    state.events.push({
+      t: state.t, kind: 'message', shipId: target.id, side: target.side, slowdown: true,
+      text: TXT.grappledByEnemy(from.name),
+    })
+  }
 }
 
 /**
@@ -137,6 +146,13 @@ export function updateBoarding(state: SimState, dt: number): void {
     if (!target || target.destroyed || target.boarded) { from.boardingTargetId = undefined; continue }
     // odpluli od sebe — výsadek vyčkává na opětovné přilehnutí (záměr drží)
     if (dist(from.pos, target.pos) > BOARD_RANGE) continue
+
+    // háky drží trupy u sebe: rychlosti se srovnají, těžší loď táhne lehčí
+    const mf = SHIP_CLASSES[from.classId]?.tons ?? 100, mt = SHIP_CLASSES[target.classId]?.tons ?? 100
+    const mean = scale(add(scale(from.vel, mf), scale(target.vel, mt)), 1 / (mf + mt))
+    const k = Math.min(1, GRAPPLE_GRIP * dt)
+    from.vel = add(from.vel, scale(sub(mean, from.vel), k))
+    target.vel = add(target.vel, scale(sub(mean, target.vel), k))
 
     const { atk, def } = boardStrength(from, target)
     const contested = !target.surrendered
@@ -174,8 +190,8 @@ export function updateBoarding(state: SimState, dt: number): void {
       from.boardingTargetId = undefined
       state.events.push({
         t: state.t, kind: 'board', shipId: target.id, side: from.side, pos: { ...target.pos },
-        slowdown: true, speaker: 'captain',
-        text: TXT.boarded(target.name),
+        slowdown: true, speaker: from.side === 'player' ? 'captain' : undefined,
+        text: from.side === 'player' ? TXT.boarded(target.name) : TXT.boardedByEnemy(target.name, from.name),
       })
     }
   }

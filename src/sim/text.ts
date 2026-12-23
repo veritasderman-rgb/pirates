@@ -74,6 +74,13 @@ export const TXT = {
   boardingRepulsed: (name: string): string => cs()
     ? `Výsadek zatlačen zpět — stahujeme se z ${name}! Změkči ji palbou.`
     : `Boarding party thrown back — we're pulling off ${name}! Soften her with fire.`,
+  grappledByEnemy: (name: string): string => cs()
+    ? `${name} nám hází háky! Všichni na palubu — nabít kartáče!`
+    : `${name} has thrown her grapples! All hands to repel boarders — load grape!`,
+  boardedByEnemy: (name: string, by: string): string => cs()
+    ? `${by} obsadila ${name}. Vlajka je dole.` : `${by} has carried ${name}. Her colours are down.`,
+  flagshipTaken: (name: string): string => cs()
+    ? `${name} je v rukou nepřítele. Bitva je ztracená.` : `${name} is in enemy hands. The battle is lost.`,
   boarded: (name: string): string => cs()
     ? `${name} obsazena! Kořist je naše.` : `${name} boarded and taken! The prize is ours.`,
 

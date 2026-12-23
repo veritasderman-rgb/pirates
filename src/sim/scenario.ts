@@ -76,7 +76,8 @@ function condMet(state: SimState, c: TriggerCondition): boolean {
     }
     case 'shipDestroyed': {
       const s = shipById(state, c.shipId ?? -1)
-      return !!s && s.destroyed
+      // vlastní loď v rukou nepřítele je ztracená stejně jako potopená
+      return !!s && (s.destroyed || (s.side === 'player' && s.boarded))
     }
     case 'shipSurrendered': {
       const s = shipById(state, c.shipId ?? -1)

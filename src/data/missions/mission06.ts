@@ -48,16 +48,17 @@ export const mission06: Scenario = {
     },
     {
       classId: 'brig-albion', side: 'player', name: 'HMS Goshawk',
-      pos: { x: -900, y: 900 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider',
+      // brigu a šalupu poryvy zdržely: Fortuna musí první minuty vydržet sama
+      pos: { x: -2000, y: 900 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider',
       fireControl: { mode: 'auto', shot: 'round', engaged: false },
     },
     {
       classId: 'sloop-albion', side: 'player', name: 'HMS Swallow',
-      pos: { x: -900, y: -400 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider',
+      pos: { x: -2000, y: -600 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider',
       fireControl: { mode: 'auto', shot: 'chain', engaged: false },
     },
     {
-      classId: 'liner-castilla', side: 'enemy', name: 'Trueno', hullMax: 146, mods: { gun: 0.7 },
+      classId: 'liner-castilla', side: 'enemy', name: 'Trueno', hullMax: 120, mods: { gun: 0.7 },
       // těžce naložená stříbrem, s poloviční posádkou: jde na zkrácených plachtách,
       // dorazí až za Rayem a její boky nebijí naplno
       trim: 0.4,
@@ -67,7 +68,7 @@ export const mission06: Scenario = {
         + 'gun decks. A moving fortress, the heart of the Castillan plan.',
     },
     {
-      classId: 'frigate-castilla', side: 'enemy', name: 'Rayo', hullMax: 124,
+      classId: 'frigate-castilla', side: 'enemy', name: 'Rayo', hullMax: 105,
       pos: { x: 4200, y: -1100 }, vel: { x: -2, y: 1 }, heading: 3.4, doctrine: 'attack',
       fireControl: { mode: 'auto', shot: 'round', engaged: false },
     },

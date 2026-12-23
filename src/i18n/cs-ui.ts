@@ -59,8 +59,8 @@ export const CS_UI: Record<string, string> = {
     'Plné koule — trhají TRUP. Cesta k potopení nepřítele.',
   'Chain shot — tears SAILS and rigging. Slows the prize (to catch it / turn to a boarding).':
     'Řetězové — trhají PLACHTY a ráhnoví. Zpomalí kořist (dohnat / obrátit k boardingu).',
-  'Grape shot — mows down the CREW. Breaks morale and sets up a boarding.':
-    'Kartáč — kosí POSÁDKU. Láme morálku a připravuje na boarding.',
+  'Grape shot — mows down the CREW, but only at close range. Slows her guns, breaks morale and sets up a boarding.':
+    'Kartáče — kosí POSÁDKU, ale jen zblízka. Zpomalí nepřítelova děla, zlomí morálku a připraví boarding.',
   'round → hull (sink)': 'koule → trup (potopení)',
   'chain → sails (slow)': 'řetěz → plachty (zpomalí)',
   'grape → crew (boarding)': 'kartáč → posádka (boarding)',
@@ -156,6 +156,7 @@ export const CS_UI: Record<string, string> = {
   // odměny (profile.computeReward)
   'Victory': 'Vítězství',
   'Sunk ({n}×)': 'Potopené ({n}×)',
+  'Struck their colours ({n}×)': 'Spustily vlajku ({n}×)',
   'Prizes — captured ({n}×)': 'Kořist — zajaté ({n}×)',
   'Objectives met ({n}×)': 'Splněné cíle ({n}×)',
   'Replay (×0.4)': 'Opakování (×0.4)',

@@ -56,13 +56,13 @@ export const mission05: Scenario = {
       sailsUp: false, trim: 0,
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Vulture', hullMax: 75, pos: { x: 3600, y: 1100 }, vel: { x: 0, y: 0 }, heading: 3.4, doctrine: 'buoy',
+      classId: 'sloop-pirate', side: 'enemy', name: 'Vulture', hullMax: 95, mods: { gun: 1.4 }, pos: { x: 3600, y: 1100 }, vel: { x: 0, y: 0 }, heading: 3.4, doctrine: 'buoy',
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Sea Serpent', hullMax: 75, pos: { x: 3700, y: -1000 }, vel: { x: 0, y: 0 }, heading: 2.9, doctrine: 'buoy',
+      classId: 'sloop-pirate', side: 'enemy', name: 'Sea Serpent', hullMax: 95, mods: { gun: 1.4 }, pos: { x: 3700, y: -1000 }, vel: { x: 0, y: 0 }, heading: 2.9, doctrine: 'buoy',
     },
     {
-      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf', hullMax: 170,
+      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf', hullMax: 260, mods: { gun: 1.5 },
       pos: { x: 4200, y: 0 }, vel: { x: 0, y: 0 }, heading: Math.PI, doctrine: 'buoy',
       desc: 'Silas Rourke\'s flagship brig — patched, re-gunned, with a crew hungry '
         + 'for plunder. The man who serves Castillan silver.',

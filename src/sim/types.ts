@@ -135,6 +135,8 @@ export interface ShipState {
   boardingProgress?: number
   /** aktivní boarding: cíl, na který loď vysílá výsadek (persistentní záměr) */
   boardingTargetId?: number
+  /** AI: do kdy se loď odpoutává (nastaveno jednou za bitvu) */
+  retreatUntil?: number
   /** AI doktrína ('player' = ovládá hráč, 'surrendered' = spustila vlajku) */
   doctrine: string
   /** násobiče statů z upgradů (jen hráčova vlajková loď); chybí = bez úprav */
@@ -223,6 +225,8 @@ export type Order =
   | { kind: 'holdFire'; shipId: number }
   | { kind: 'demandSurrender'; shipId: number; targetId: number }
   | { kind: 'board'; shipId: number; targetId: number }
+  /** jen AI: odpoutání z boje do daného času simulace */
+  | { kind: 'retreat'; shipId: number; until: number }
 
 // ---------- události (engine -> UI/scenario) ----------
 

@@ -55,6 +55,19 @@ poškození do další mise. Vylepšení platí pro obě. Pravidlo je v `canSail
 
 Po úpravě mise pusť `npm run balance`: bot má s přidělenou lodí vyhrát mise 1–4
 aspoň v 60 %, pozdější ve 30–70 %, a bez rozkazů nejvýš v 10 % her.
+Botem je kapitán, který velí stejně chytře jako nepřítel (`scripts/bot.ts`);
+`--bot koule` pustí původního prostého bota. Poměr střeliva měří
+`npm run balance -- --strelivo`: lov kořisti (řetěz → kartáče → boarding) má
+vyhrávat o něco méně než samé plné koule, ale vydělat víc dublonů.
+
+### Jak bojuje nepřítel (`src/sim/ai.ts`)
+
+- Zdálky míří do návětří cíle, uvnitř dostřelu ho obeplouvá a hledá podélnou salvu.
+- Prchajícímu pálí řetěz do ráhnoví a nadbíhá mu.
+- Castilla jde blízko a spoléhá na tonáž. Piráti si rozdělí cíle (jedna loď na
+  doprovod, ostatní na kupce), zblízka sypou kartáče a jdou na abordáž. Mohou
+  zajmout i vlajkovou loď hráče; nemá-li ji kdo nahradit, je to prohra.
+- Loď pod 30 % trupu se jednou za bitvu na 90 s odpoutá, opraví a vrátí se.
 
 ## Architektura
 
