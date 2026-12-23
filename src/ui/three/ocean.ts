@@ -45,6 +45,8 @@ export class Ocean {
   private u: Record<string, THREE.IUniform>
   private dirs: { x: number; z: number; k: number; a: number; w: number }[] = []
   private swell = 1
+  /** 1 = volné moře, u břehu a nad útesem méně; stejný vzorec má vertex shader */
+  private calm: (x: number, z: number) => number
   private time = 0
 
   // brázdy a kruhy po dopadech se kreslí shora do textury, kterou voda čte jako pěnu
@@ -68,6 +70,7 @@ export class Ocean {
     const foamPx = detail === 'high' ? FOAM_SIZE : FOAM_SIZE / 2
     this.foamRT = new THREE.WebGLRenderTarget(foamPx, foamPx, { depthBuffer: false })
     const shallow = shallowMap(islands)
+    this.calm = shallow.calm
     this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
       uTime: { value: 0 }, uSwell: { value: 1 }, uGust: { value: 0.5 },
       uWave: { value: this.dirs.map(d => new THREE.Vector4(d.x, d.z, d.k, d.a)) },
@@ -314,7 +317,7 @@ export class Ocean {
   height(x: number, z: number): number {
     let y = 0
     for (const d of this.dirs) y += d.a * this.swell * Math.sin(d.k * (d.x * x + d.z * z) - d.w * this.time)
-    return y
+    return y * this.calm(x, z)
   }
 
   ring(x: number, z: number, r: number): void {
@@ -446,7 +449,7 @@ function polarGrid(rings: number, segs: number): THREE.BufferGeometry {
 }
 
 /** Mapa mělčin: R = jak mělko, G = příbojová pěna u břehu a na hraně útesu. */
-function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4 } {
+function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4; calm: (x: number, z: number) => number } {
   const M = 420, S = 1024
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
   for (const i of islands) for (const p of i.poly) {
@@ -483,5 +486,19 @@ function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4
   const tex = new THREE.CanvasTexture(c)
   tex.flipY = false
   tex.colorSpace = THREE.NoColorSpace
-  return { tex, box: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }
+  // tatáž mapa pro výpočet na procesoru (lodě a pěna leží na stejné hladině, jaká se kreslí)
+  const P = 256, small = document.createElement('canvas'); small.width = small.height = P
+  const sm = small.getContext('2d', { willReadFrequently: true })!
+  sm.drawImage(c, 0, 0, P, P)
+  const px = sm.getImageData(0, 0, P, P).data
+  const calm = (x: number, z: number): number => {
+    const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0)
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return 1
+    const a = u * P - 0.5, b = v * P - 0.5, i = Math.floor(a), j = Math.floor(b), fu = a - i, fv = b - j
+    const at = (p: number, q: number): number => px[(Math.min(P - 1, Math.max(0, q)) * P + Math.min(P - 1, Math.max(0, p))) * 4] / 255
+    const r = (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv
+    const t = Math.min(1, Math.max(0, (r - 0.30) / 0.65))
+    return 1 - 0.88 * t * t * (3 - 2 * t)
+  }
+  return { tex, box: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0), calm }
 }
