@@ -685,7 +685,8 @@ function showOutcome(state: SimState): void {
   }
   const prizes = state.ships.filter(s => s.boarded && s.side !== 'player').length
   const sunk = state.ships.filter(s => s.destroyed && s.side === 'enemy').length
-  const losses = state.ships.filter(s => s.side === 'player' && s.destroyed).length
+  const struck = state.ships.filter(s => s.surrendered && !s.boarded && !s.destroyed && s.side === 'enemy').length
+  const losses = state.ships.filter(s => s.side === 'player' && (s.destroyed || s.boarded)).length
   const score = scoreMission({
     missionId: currentMissionId, outcome: win ? 'win' : 'lose', t: state.t,
     objectivesDone: state.objectives.filter(o => o.state === 'done').length,
@@ -696,7 +697,7 @@ function showOutcome(state: SimState): void {
   if (win && !isSkirmish) {
     const already = profile.cleared.includes(currentMissionId)
     const rew = computeReward({
-      missionId: currentMissionId, win: true, enemySunk: sunk, prizes,
+      missionId: currentMissionId, win: true, enemySunk: sunk, prizes, struck,
       objectivesDone: state.objectives.filter(o => o.state === 'done').length,
     }, already)
     if (!allUnlocked) {

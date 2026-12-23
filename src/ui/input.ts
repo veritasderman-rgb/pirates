@@ -38,9 +38,9 @@ export class UIController {
     if (compression > 0) this.lastRunning = compression
     // výchozí výběr / re-výběr po ztrátě lodi = aktuální velitelská loď hráče
     const sel = state.ships.find(s => s.id === this.selectedId)
-    if (!sel || sel.destroyed || sel.side !== 'player') {
+    if (!sel || sel.destroyed || sel.surrendered || sel.side !== 'player') {
       const cmd = state.ships.find(s => s.side === 'player' && s.doctrine === 'player' && !s.destroyed)
-        ?? state.ships.find(s => s.side === 'player' && !s.destroyed)
+        ?? state.ships.find(s => s.side === 'player' && !s.destroyed && !s.surrendered)
       if (cmd) { this.selectedId = cmd.id; this.plot.follow(cmd.id) }
     }
     this.plot.setState(state)

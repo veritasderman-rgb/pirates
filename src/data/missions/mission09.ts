@@ -39,8 +39,8 @@ export const mission09: Scenario = {
     { classId: 'frigate-albion', side: 'player', name: 'HMS Fortuna', pos: { x: -500, y: 800 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'brig-albion', side: 'player', name: 'HMS Goshawk', pos: { x: -600, y: -700 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'fort-coastal', side: 'enemy', name: 'Cádiz Battery', pos: { x: 3200, y: 250 }, vel: { x: 0, y: 0 }, heading: Math.PI / 2, doctrine: 'fort', sailsUp: false, trim: 0 },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Centinela', pos: { x: 3900, y: 900 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Guardián', pos: { x: 3700, y: -1300 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Centinela', hullMax: 205, mods: { gun: 1.1 }, pos: { x: 3900, y: 900 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Guardián', hullMax: 205, mods: { gun: 1.1 }, pos: { x: 3700, y: -1300 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     // kotví pod baterií: kdo ji chce, musí projít palbou z pevnosti
     { classId: 'galleon-castilla', side: 'enemy', name: 'Baluarte', pos: { x: 3650, y: 450 }, vel: { x: 0, y: 0 }, heading: Math.PI / 2, doctrine: 'anchor', sailsUp: false, fireControl: { mode: 'auto', shot: 'round', engaged: false } },
   ],

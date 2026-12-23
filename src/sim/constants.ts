@@ -81,6 +81,9 @@ export const CHAIN_RIG_FACTOR = 1.6
 /** grape shot: násobič poškození trupu (malý) a posádky (velký) */
 export const GRAPE_HULL_FACTOR = 0.2
 export const GRAPE_CREW_FACTOR = 1.8
+/** kartáče se rozletí: plný účinek jen do tohoto podílu dostřelu, dál zlomek */
+export const GRAPE_CLOSE = 0.55
+export const GRAPE_FAR_FACTOR = 0.55
 
 /** raking: palba do přídě/zádě (podél osy) — násobič poškození */
 export const RAKE_BONUS = 2.0
@@ -121,8 +124,6 @@ export const REPAIR_RATE = 0.004
 export const REPAIR_CAP = 0.75
 /** morálka: pokles za bod ztraceného trupu (podíl hullPoints) */
 export const MORALE_HULL_WEIGHT = 0.8
-/** morálka: pokles za ztracenou posádku */
-export const MORALE_CREW_WEIGHT = 0.5
 
 // ---------- kapitulace a boarding ----------
 
@@ -193,3 +194,23 @@ export const LEE_MIN_FACTOR = 0.25
 
 /** interval aktualizace kontaktní picture (s) — zpoždění hlášení hlídky */
 export const SENSOR_UPDATE_INTERVAL = 3
+
+// ---------- AI ----------
+
+/** pod tímto podílem trupu se loď řízená AI jednou odpoutá z boje */
+export const RETREAT_HULL = 0.3
+/** jak dlouho se odpoutává a opravuje (s), pak se vrací do boje */
+export const RETREAT_TIME = 90
+
+// ---------- posádka u děl ----------
+
+/** podíl rychlosti nabíjení, který zbude i bez posádky (kartáče zpomalí nepřátelskou palbu) */
+export const RELOAD_MIN_CREW = 0.2
+/** morálka klesá o tento násobek ztracené posádky */
+export const MORALE_CREW_LOSS = 0.55
+/** jak rychle háky srovnají rychlost spojených lodí (1/s) */
+export const GRAPPLE_GRIP = 0.6
+/** kam až lano háků povolí, než praskne (násobek BOARD_RANGE) */
+export const GRAPPLE_SLACK = 1.6
+/** rychlost, kterou se spojené lodě přitahují (m/s) */
+export const GRAPPLE_PULL = 2

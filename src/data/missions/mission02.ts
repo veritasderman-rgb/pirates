@@ -60,15 +60,15 @@ export const mission02: Scenario = {
       desc: 'The merchantman Perseverance — sister ship to the Hope, the same run.',
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Rat\'s Tail', hullMax: 40,
+      classId: 'sloop-pirate', side: 'enemy', name: 'Rat\'s Tail', hullMax: 55,
       pos: { x: 1500, y: 1900 }, vel: { x: -2, y: -1 }, heading: 3.6, doctrine: 'buoy',
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Hungry Wave', hullMax: 40,
+      classId: 'sloop-pirate', side: 'enemy', name: 'Hungry Wave', hullMax: 55,
       pos: { x: 2100, y: -1900 }, vel: { x: -2, y: 1 }, heading: 2.6, doctrine: 'buoy',
     },
     {
-      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf', hullMax: 50,
+      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf', hullMax: 75,
       pos: { x: 4200, y: 200 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'buoy',
       desc: 'The flagship brig of the pirate captain — she shows herself once the pack closes on its prey.',
     },

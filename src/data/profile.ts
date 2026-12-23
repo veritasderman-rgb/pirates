@@ -135,6 +135,8 @@ export function prefersOwn(ownClass: string, missionClass: string): boolean {
 /** Odměna za misi: kořist (zajaté) vydělá výrazně víc než potopené. */
 export interface MissionResult {
   missionId: string; win: boolean; enemySunk: number; prizes: number; objectivesDone: number
+  /** lodě, které spustily vlajku, ale výsadek na ně nevkročil */
+  struck?: number
 }
 export interface RewardBreak { label: string; coins: number }
 
@@ -142,7 +144,8 @@ export function computeReward(r: MissionResult, alreadyCleared: boolean): { tota
   if (!r.win) return { total: 0, parts: [] }
   const parts: RewardBreak[] = [{ label: t('Victory'), coins: 100 }]
   if (r.enemySunk) parts.push({ label: tp('Sunk ({n}×)', { n: r.enemySunk }), coins: r.enemySunk * 45 })
-  if (r.prizes) parts.push({ label: tp('Prizes — captured ({n}×)', { n: r.prizes }), coins: r.prizes * 140 })
+  if (r.prizes) parts.push({ label: tp('Prizes — captured ({n}×)', { n: r.prizes }), coins: r.prizes * 180 })
+  if (r.struck) parts.push({ label: tp('Struck their colours ({n}×)', { n: r.struck }), coins: r.struck * 60 })
   if (r.objectivesDone) parts.push({ label: tp('Objectives met ({n}×)', { n: r.objectivesDone }), coins: r.objectivesDone * 40 })
   let total = parts.reduce((s, p) => s + p.coins, 0)
   if (alreadyCleared) { total = Math.round(total * 0.4); parts.push({ label: t('Replay (×0.4)'), coins: 0 }) }

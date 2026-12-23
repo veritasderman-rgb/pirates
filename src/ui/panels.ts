@@ -241,7 +241,7 @@ export class Panels {
     const shotTip: Record<ShotType, string> = {
       round: t('Round shot — tears the HULL. The path to sinking the enemy.'),
       chain: t('Chain shot — tears SAILS and rigging. Slows the prize (to catch it / turn to a boarding).'),
-      grape: t('Grape shot — mows down the CREW. Breaks morale and sets up a boarding.'),
+      grape: t('Grape shot — mows down the CREW, but only at close range. Slows her guns, breaks morale and sets up a boarding.'),
     }
     const shotDesc: Record<ShotType, string> = {
       round: t('round → hull (sink)'), chain: t('chain → sails (slow)'), grape: t('grape → crew (boarding)'),

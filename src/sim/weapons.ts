@@ -7,8 +7,8 @@ import { disableBark } from '../data/barks'
 import { TXT } from './text'
 import {
   BALL_SPEED, RELOAD_TIME, GUN_SPREAD_PER_M, ACCURACY_BASE,
-  CHAIN_HULL_FACTOR, CHAIN_RIG_FACTOR, GRAPE_HULL_FACTOR, GRAPE_CREW_FACTOR,
-  RAKE_BONUS, RAKE_CONE, SUBSYSTEM_SHARE, MORALE_HULL_WEIGHT, MORALE_CREW_WEIGHT,
+  CHAIN_HULL_FACTOR, CHAIN_RIG_FACTOR, GRAPE_HULL_FACTOR, GRAPE_CREW_FACTOR, GRAPE_CLOSE, GRAPE_FAR_FACTOR,
+  RAKE_BONUS, RAKE_CONE, SUBSYSTEM_SHARE, MORALE_HULL_WEIGHT, MORALE_CREW_LOSS,
   DAMAGE_SCALE, SUBSYSTEM_DISABLED, WEATHER_GAGE_ACC,
   CHASE_CONE, CHASE_RELOAD, CHASE_DMG_FACTOR,
 } from './constants'
@@ -132,6 +132,10 @@ function leadPoint(from: Vec2, target: ShipState): Vec2 {
   return add(target.pos, scale(target.vel, t))
 }
 
+/** Účinek střeliva na vzdálenost d: kartáče mají sílu jen zblízka. */
+export const shotReach = (shot: ShotType, d: number, gunRange: number): number =>
+  shot === 'grape' && d > gunRange * GRAPE_CLOSE ? GRAPE_FAR_FACTOR : 1
+
 /**
  * Odpal boční salvy. Vytvoří koule (jedna na funkční dělo) s rozptylem
  * rostoucím se vzdáleností. Vrací true, když salva vyšla.
@@ -157,6 +161,7 @@ export function fireBroadside(
     / (Math.max(0.3, def.gunnery) * (ship.mods?.acc ?? 1) * (1 + WEATHER_GAGE_ACC * gage))
   const dmgPer = def.gunDamage * (0.85 + 0.15 * ACCURACY_BASE) * (ship.mods?.gun ?? 1)
 
+  const reach = shotReach(shot, d, def.gunRange)
   const n = Math.min(guns, ship.ammo)
   for (let i = 0; i < n; i++) {
     const jitter = (rand(state.rng) - 0.5) * 2 * spread
@@ -165,7 +170,7 @@ export function fireBroadside(
       id: state.nextId++, side: ship.side, shot,
       pos: add(ship.pos, scale(fromAngle(broadsideDir(ship, side)), hitRadius(ship) * 0.6)),
       vel: fromAngle(ang, BALL_SPEED),
-      targetId: target.id, range: def.gunRange * 1.15, damage: dmgPer,
+      targetId: target.id, range: def.gunRange * 1.15, damage: dmgPer * reach,
     })
   }
   ship.ammo -= n
@@ -216,7 +221,7 @@ export function fireChaser(
       id: state.nextId++, side: ship.side, shot,
       pos: add(ship.pos, scale(fromAngle(dir), hitRadius(ship) * 0.9)),
       vel: fromAngle(baseAng + jitter, BALL_SPEED),
-      targetId: target.id, range: def.gunRange * 1.1, damage: dmgPer,
+      targetId: target.id, range: def.gunRange * 1.1, damage: dmgPer * shotReach(shot, d, def.gunRange),
     })
   }
   ship.ammo -= n
@@ -305,6 +310,7 @@ export function applyHit(state: SimState, ship: ShipState, ball: Ball, from: Vec
   const byPlayer = ball.side === 'player'
 
   let hullDmg = dmg
+  const crewBefore = ship.subsystems.crew
   if (ball.shot === 'chain') {
     hullDmg = dmg * CHAIN_HULL_FACTOR
     damageSubsystem(state, ship, 'rigging', dmg * CHAIN_RIG_FACTOR, byPlayer)
@@ -326,7 +332,7 @@ export function applyHit(state: SimState, ship: ShipState, ball: Ball, from: Vec
   // morálka klesá se ztrátou trupu a posádky
   ship.morale = Math.max(0, ship.morale
     - (before - ship.hull) / hp * MORALE_HULL_WEIGHT * 0.1
-    - (ball.shot === 'grape' ? MORALE_CREW_WEIGHT * 0.02 : 0))
+    - (crewBefore - ship.subsystems.crew) * MORALE_CREW_LOSS)
 
   // vizuální zásah (kouř/tříska na plotu) — text nese samostatná hláška níže
   state.events.push({

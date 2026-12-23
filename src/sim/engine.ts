@@ -14,7 +14,7 @@ import { updateCrew } from './crew'
 import { collectAIOrders } from './ai'
 import { demandSurrender, board, updateSurrender, updateBoarding } from './surrender'
 import { spawnShip, updateTriggers } from './scenario'
-import { SIM_DT } from './constants'
+import { SIM_DT, RELOAD_MIN_CREW } from './constants'
 import { SCENARIOS } from '../data/missions'
 
 const scenarioCopies = new WeakMap<SimState, Scenario>()
@@ -41,13 +41,17 @@ function scenarioFor(state: SimState): Scenario | null {
  */
 function updatePlayerCommand(state: SimState): void {
   const alive = state.ships.filter(s => s.side === 'player' && !s.destroyed && !s.surrendered)
-  if (alive.length === 0) return
   if (alive.some(s => s.doctrine === 'player')) return
   // vlajku přebírá jen BOJOVÁ loď, ne civilní eskortovaný kupec/bóje;
   // zbydou-li jen civilové, vlajku nepředávej (prohru vyřeší scénář)
   const CIVIL = new Set(['freighter', 'merchant', 'buoy', 'anchor', 'transit'])
   const flag = alive.find(s => !CIVIL.has(s.doctrine))
-  if (!flag) return
+  if (!flag) {
+    // vlajková loď padla do cizích rukou a nemá ji kdo nahradit — konec
+    const taken = state.ships.find(s => s.side === 'player' && s.boarded && !CIVIL.has(s.doctrine))
+    if (taken && state.outcome === 'running') loseCaptured(state, taken)
+    return
+  }
   flag.doctrine = 'player'
   flag.fireControl.mode = 'auto'
   state.events.push({
@@ -55,6 +59,12 @@ function updatePlayerCommand(state: SimState): void {
     text: TXT.flagshipFallen(flag.name),
     voiceId: 'bark-flagship-fallen',
   })
+}
+
+/** Prohra zajetím: mise počítají jen s potopením, vyhlásí ji engine. */
+function loseCaptured(state: SimState, ship: ShipState): void {
+  state.outcome = 'lose'
+  state.events.push({ t: state.t, kind: 'message', slowdown: true, text: TXT.flagshipTaken(ship.name) })
 }
 
 const shipById = (state: SimState, id: number): ShipState | undefined =>
@@ -120,6 +130,9 @@ function applyOrder(state: SimState, order: Order): void {
     case 'board':
       board(state, ship, order.targetId)
       break
+    case 'retreat':
+      ship.retreatUntil = order.until
+      break
   }
 }
 
@@ -154,10 +167,12 @@ export const sim: SimApi = {
 
     // (1) cooldowny nabíjení
     for (const ship of state.ships) {
-      ship.reloadPort = Math.max(0, ship.reloadPort - dt)
-      ship.reloadStbd = Math.max(0, ship.reloadStbd - dt)
-      ship.reloadBow = Math.max(0, ship.reloadBow - dt)
-      ship.reloadStern = Math.max(0, ship.reloadStern - dt)
+      // prořídlá posádka nabíjí pomaleji
+      const step = dt * (RELOAD_MIN_CREW + (1 - RELOAD_MIN_CREW) * ship.subsystems.crew)
+      ship.reloadPort = Math.max(0, ship.reloadPort - step)
+      ship.reloadStbd = Math.max(0, ship.reloadStbd - step)
+      ship.reloadBow = Math.max(0, ship.reloadBow - step)
+      ship.reloadStern = Math.max(0, ship.reloadStern - step)
     }
     // (2) vítr
     const ws = scenarioSeeds.get(state)
