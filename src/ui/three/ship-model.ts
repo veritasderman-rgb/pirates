@@ -172,14 +172,14 @@ function sailMaterial(src: THREE.MeshStandardMaterial, u: SailUniforms, noise: T
         ${lv.sailKind === 1 ? `{                              // rudá koruna na košové (řada 1) předního a hlavního stěžně
           vec2 e = (cuv - vec2(0.5, 0.56)) * vec2(2.1, 2.1) + 0.5;
           if ((cell == 1.0 || cell == 4.0) && e.x > 0.0 && e.x < 1.0 && e.y > 0.0 && e.y < 1.0)
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.05, 0.03), texture2D(uEmblem, e).r * (0.62 + 0.3 * n));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.022, 0.012), texture2D(uEmblem, e).r * (0.74 + 0.26 * n));
         }` : ''}
         ${lv.sailKind === 2 ? `{                              // piráti: záplaty, špína a potrhaný spodní lem
           vec2 g = floor(cuv * vec2(7.0, 6.0) + cell * 3.7);
           float h = fract(sin(dot(g, vec2(12.99, 78.23))) * 43758.5);
           vec2 f = fract(cuv * vec2(7.0, 6.0) + cell * 3.7);
           float in_ = step(0.09, f.x) * step(f.x, 0.91) * step(0.12, f.y) * step(f.y, 0.88);
-          if (h > 0.80) diffuseColor.rgb *= mix(0.55, h > 0.93 ? 2.3 : 1.55, in_);
+          if (h > 0.86) diffuseColor.rgb *= mix(0.6, h > 0.95 ? 1.9 : 1.35, in_);
           diffuseColor.rgb *= 0.62 + 0.75 * n;
           if (cuv.y > open - 0.10 * texture2D(uNoise, vec2(vS.x * 9.0, cell * 0.31)).r - 0.02) discard;
         }` : ''}`)

@@ -145,7 +145,7 @@ export class Plot3D implements Renderer {
     this.scene.environment = pm.fromScene(env, 0.02, 1, 9000).texture
     this.scene.add(this.sky.mesh)
     pm.dispose()
-    this.buildIslands(st.islands)
+    this.buildIslands(st.islands, st.ships.filter(q => SHIP_CLASSES[q.classId]?.hullCode === 'FORT').map(q => q.pos))
   }
 
   // ---------- efekty ----------
@@ -418,7 +418,9 @@ export class Plot3D implements Renderer {
   }
 
   // ---------- islands ----------
-  private buildIslands(islands: Island[]): void {
+  /** forts = pevnosti; kopec pod nimi se srovná, ať z něj nekouká jen maják */
+  private buildIslands(islands: Island[], forts: Vec2[]): void {
+    const near = (x: number, y: number): number => Math.min(1e9, ...forts.map(f => Math.hypot(f.x - x, f.y - y)))
     for (const isl of islands) {
       if (isl.poly.length < 3) continue
       const grp = new THREE.Group()
@@ -456,8 +458,10 @@ export class Plot3D implements Renderer {
       for (let k = 0; k < hp.count; k++) {
         const hx = hp.getX(k), hy = hp.getY(k), hz = hp.getZ(k)
         const n = nz(hx * 3, hz * 3) * 0.6 + nz(hx * 8, hz * 8) * 0.28 + nz(hx * 19, hz * 19) * 0.12
-        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15)
-        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42, hz * r * 0.82)
+        const free = Math.max(0, Math.min(1, (near(cx + hx * r * 0.82, cy - hz * r * 0.82) - 105) / 130))
+        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15) * free * free * (3 - 2 * free)
+        // srovnaná plošina kolem pevnosti musí zůstat nad vlnami
+        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42 + (1 - free) * 4 * Math.min(1, hy * 4), hz * r * 0.82)
         cc.copy(green).lerp(rock, Math.max(0, Math.min(1, (y - 0.42) * 2.6 + (n - 0.5) * 1.6))).multiplyScalar(0.75 + n * 0.5)
         cc.toArray(hc, k * 3)
       }
@@ -476,6 +480,7 @@ export class Plot3D implements Renderer {
         const ang = hashNoise(isl.poly.length, i, 1) * 6.283
         const rad = Math.sqrt(hashNoise(isl.poly.length, i, 2)) * r * 0.6
         const tx = cx + Math.cos(ang) * rad, ty = cy + Math.sin(ang) * rad
+        if (near(tx, ty) < 230) { trees.setMatrixAt(i, mtx.makeScale(0, 0, 0)); continue }
         const hy = this.hillHeight(rad, r)
         mtx.makeTranslation(tx, hy + r * 0.1, -ty)
         trees.setMatrixAt(i, mtx)

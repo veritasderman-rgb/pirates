@@ -41,11 +41,11 @@ MATERIALY = {
     'veslo': (0xC9A46C, .70, 0, None, False),
     'kost': (0xD9CDB0, .75, 0, None, False),
     'latka_tmava': (0x2A2624, .95, 0, None, False),
-    'kamen': (0x9A9183, .92, 0, None, False),
-    'rimsa': (0xB9AE9B, .88, 0, None, False),
+    'kamen': (0xB3A68D, .92, 0, None, False),
+    'rimsa': (0xCBBFA6, .88, 0, None, False),
     'dlazba': (0x8F8676, .95, 0, None, False),
-    'skala': (0x6E655A, .97, 0, None, False),
-    'trava': (0x59683C, 1.0, 0, None, False),
+    'skala': (0x776B5B, .97, 0, None, False),
+    'trava': (0x55603A, 1.0, 0, None, False),
     'omitka': (0xD9CDB4, .92, 0, None, False),
     'tasky': (0x9A4B32, .85, 0, None, False),
 }
@@ -1460,14 +1460,19 @@ class Pevnost:
 
     plocha = Plavidlo.plocha; kotva = Lod.kotva
 
+    @staticmethod
+    def ven(a, b, B):
+        """Vnější normála hrany a–b obrysu B (podle smyslu obíhání, platí i pro nevypuklý půdorys)."""
+        x, z = B[:, 0], B[:, 1]; smysl = np.sign(np.sum(x * np.roll(z, -1) - np.roll(x, -1) * z)); e = jedn(b - a); return np.array([e[1], -e[0]]) * smysl
+
     def zed(s, body, y0, y1, svah=.0, mat='kamen', okna=(), jas=.95, uzavrena=True):
         """Zeď nad obrysem body (x, z) z kvádříkové mřížky; svah = o kolik se nahoře zužuje. okna = {strana: [t]} otvory kasemat."""
         B = np.asarray(body, float); c = B.mean(0); n = len(B); H = B + (c - B) * (svah / np.linalg.norm(B - c, axis=1))[:, None]
         for i in range(n if uzavrena else n - 1):
-            a, b, ha, hb = B[i], B[(i + 1) % n], H[i], H[(i + 1) % n]; L = np.linalg.norm(b - a); k = max(1, int(L / 5)) if s.D else 1; r = max(1, round((y1 - y0) / 1.5)) if s.D else 1
+            a, b, ha, hb = B[i], B[(i + 1) % n], H[i], H[(i + 1) % n]; L = np.linalg.norm(b - a); k = max(1, int(L / 3.4)) if s.D else 1; r = max(1, round((y1 - y0) / 1.5)) if s.D else 1
             t, w = np.meshgrid(np.linspace(0, 1, k + 1), np.linspace(0, 1, r + 1)); P = np.zeros((r + 1, k + 1, 3)); xz = (a + (b - a) * t[..., None]) * (1 - w[..., None]) + (ha + (hb - ha) * t[..., None]) * w[..., None]; P[..., 0], P[..., 2], P[..., 1] = xz[..., 0], xz[..., 1], y0 + (y1 - y0) * w
-            m = (a + b) / 2 - c; q = np.array([b[1] - a[1], 0, a[0] - b[0]]); q *= np.sign(q[0] * m[0] + q[2] * m[1] + 1e-9)
-            s.plocha(mat, P, q, jas, prkna=dict(rozptyl=.11, zaklad=jas - .04, delka=(1, 3)))
+            o = s.ven(a, b, B); q = np.array([o[0], 0, o[1]])
+            s.plocha(mat, P, q, jas, prkna=dict(rozptyl=.15, zaklad=jas - .08, delka=(1, 2)))
         return H
 
     def deska(s, body, y, mat='dlazba', jas=.9):
@@ -1477,7 +1482,7 @@ class Pevnost:
         """Předprseň se stínkami podél horní hrany."""
         T = s.trup; n = len(H); c = H.mean(0)
         for i in range(n):
-            a, b = H[i], H[(i + 1) % n]; L = np.linalg.norm(b - a); e = (b - a) / L; k = max(1, round(L / krok / (1 if s.D else 1.7))); o = np.array([e[1], -e[0]]); o *= np.sign(np.dot(o, (a + b) / 2 - c) + 1e-9); osy = ([e[0], 0, e[1]], [0, 1, 0], [o[0], 0, o[1]])
+            a, b = H[i], H[(i + 1) % n]; L = np.linalg.norm(b - a); e = (b - a) / L; k = max(1, round(L / krok / (1 if s.D else 1.7))); o = s.ven(a, b, H); osy = ([e[0], 0, e[1]], [0, 1, 0], [o[0], 0, o[1]])
             m = (a + b) / 2 - o * d / 2; T.kvadr('kamen', (m[0], y + h * .28, m[1]), (L, h * .56, d), osy, .9, bez=('-y',)); T.kvadr('rimsa', ((a + b)[0] / 2, y - .25, (a + b)[1] / 2), (L + .3, .45, .7), osy, 1.)
             if not s.D and L < 12: continue
             for j in range(k):
@@ -1502,12 +1507,15 @@ class Pevnost:
     def postav(s):
         T, D, rng = s.trup, s.D, s.rng
         # skála pod hradbami: prstence rozrušené šumem, dole mokrá a tmavá
-        n = 56 if D else 20; a = np.linspace(0, 2 * math.pi, n + 1); prst = [(-6, 86, 74), (-.5, 80, 68), (2.5, 74, 62), (6.5, 68, 56), (10.5, 63, 51), (12.6, 57, 45), (12.6, 20, 20)] if D else [(-6, 86, 74), (1, 77, 65), (10.5, 63, 51), (12.6, 57, 45), (12.6, 20, 20)]; G = []
+        n = 72 if D else 22; a = np.linspace(0, 2 * math.pi, n + 1); prst = [(-6, 86, 74), (-.5, 80, 68), (2.0, 75, 63), (4.8, 71, 59), (7.8, 66.5, 54.5), (10.8, 62.5, 50.5), (12.4, 57, 45), (12.6, 20, 20)] if D else [(-6, 86, 74), (1, 77, 65), (10.5, 63, 51), (12.6, 57, 45), (12.6, 20, 20)]; G = []
         for j, (y, rx, rz) in enumerate(prst):
             sum_ = np.array([.055 * math.sin(3 * q + j) + .05 * math.sin(7 * q + 2 * j) + .045 * math.sin(13 * q + 4 * j) + rng.uniform(-.035, .035) for q in a[:-1]]) * (1 if j < len(prst) - 2 else .3); sum_ = np.r_[sum_, sum_[0]]; e = 3.2; ru = 1 / (np.abs(np.cos(a))**e + np.abs(np.sin(a))**e)**(1 / e)
             G.append(np.stack([rx * ru * np.cos(a) * (1 + sum_), y + np.r_[(q := np.array([rng.uniform(-1, 1) for _ in a[:-1]]) * (1.1 if 0 < j < len(prst) - 2 else 0)), q[0]], rz * ru * np.sin(a) * (1 + sum_)], -1))
         G = np.array(G)
-        for i in range(len(G) - 1): od = G[i:i + 2] * [1, 0, 1] + [0, 14, 0]; s.plocha('skala' if i < len(G) - 2 else 'trava', G[i:i + 2], od, None or [.42, .62, .85, .95, 1., 1.][i if D else min(5, i * 2)], prkna=dict(rozptyl=.10, zaklad=[.42, .62, .82, .92, .98, .9][min(5, i)], delka=(1, 3)))
+        for i in range(len(G) - 1):
+            zak = ([.40, .55, .72, .84, .94, .98, .9] if D else [.45, .75, .95, .9])[i]; m = 'skala' if i < len(G) - 2 else 'trava'
+            for k in range(n):                                                    # skála je hranatá: každá ploška má vlastní normálu
+                q = G[i:i + 2, k:k + 2]; od = q * [1, 0, 1] + [0, 14, 0]; s.plocha(m, q, od, zak * rng.uniform(.82, 1.1))
         # hradba: obdélník se čtyřmi šípovými bastiony
         X, Z, bx = 44., 32., 13.
         ob = []

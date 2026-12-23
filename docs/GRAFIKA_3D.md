@@ -4,14 +4,73 @@ Zapíná se tlačítkem 3D nebo adresou `?r=3d` (volba se zapamatuje, zpět `?r=
 
 | Co | Kde |
 |---|---|
-| Skládání scény, kamera, efekty salvy | `src/ui/plot3d.ts` |
+| Skládání scény, kamera, efekty salvy, ostrovy | `src/ui/plot3d.ts` |
 | Denní doba mise, obloha | `src/ui/three/env.ts` (`LIGHTS`) |
 | Vlny, pěna, brázdy, mělčiny, taktická kresba na hladině | `src/ui/three/ocean.ts` |
 | Kouř, plamen, třísky, gejzíry | `src/ui/three/particles.ts` |
-| Plachty podle větru, barvy stran, vlajky | `src/ui/three/ship-model.ts` |
-| Modely | `python3 tools/blender/lode.py fregata` → `public/models/` |
-| Kontrolní snímky a video | `tools/snimky/` |
+| Která třída má který model, plachty podle větru, barvy stran, vlajky, vesla, pád stěžňů | `src/ui/three/ship-model.ts` |
+| Modely | `python3 tools/blender/lode.py <záznam>` nebo `vse` → `public/models/` |
+| Render modelu bez hry | `python3 tools/blender/nahled.py model.glb složka bok prid --strana castilla --meritko 1.3` |
+| Kontrolní snímky a video | `tools/snimky/` (`prehled.py` všechny lodě a záběr z mise, `snimky.py` video salvy) |
 
-Plachty čtou simulaci přímo: natočení ráhen = směr větru vůči lodi, vydutí = síla větru a bod plavby, třepání = mrtvý úhel, díry = stav ráhnoví, chybějící patra = trim.
+Plachty čtou simulaci přímo: natočení ráhen = směr větru vůči lodi, vydutí = síla větru a bod plavby, třepání = mrtvý úhel, díry = stav ráhnoví, chybějící patra = trim. Pod 35 % ráhnoví jde přes palubu zadní stěžeň, pod 12 % další; jednostěžník ztratí svůj pod 12 %.
 
-Vlastní model má zatím jen fregata. Ostatní třístěžníky si ji půjčují v jiném měřítku (`MODELS` v `ship-model.ts`), šalupa, briga, galéra a pevnost jsou pořád jednoduchá geometrie.
+## Modely
+
+Každá třída z `defs.ts` má záznam v `MODELS`. Modely jsou v metrech, měřítko se nemění. Hra stáhne jen lodě, které jsou v misi vidět, a k nim společné `ozdoby.glb`.
+
+| Záznam v `LODE` | Třída | Děl na bok | Poznáš ji podle |
+|---|---|---|---|
+| `salupa` | sloop-albion | 4 | jeden stěžeň, velká vratiplachta |
+| `salupa-pirat` | sloop-pirate | 3 | jedna příčná plachta, strážní koš, zvednutá záď |
+| `kuryr` | courier-castilla | 1 | nízký úzký trup, zakloněný stěžeň, dlouhý čelen |
+| `briga` | brig-albion, brig-pirate | 7 | dva stěžně |
+| `fregata` | frigate-albion | 13 | tři stěžně, jeden pás děl |
+| `fregata-castilla` | frigate-castilla | 14 | totéž s vyšší zádí |
+| `kupec` | merch | 2 | baculatý trup, náklad na palubě, malý zadní stěžeň |
+| `qlod` | qship-castilla | 9 | trup kupce s řadou střílen; v přestrojení se kreslí `kupec` |
+| `galeona` | galleon-castilla | 8 | prohnutý trup, vysoké kastely, dlouhý zob, latinská plachta vzadu |
+| `radova` | liner-castilla | 30 (11 + 10 + 9) | tři dělové paluby, červenočerný bok |
+| `radova-albion` | liner-albion | 28 (14 + 14) | dvě dělové paluby, bílé pásy |
+| `corona` | flagship-castilla | 34 (10 + 9 + 8 + 7) | čtyři zlaté pásy děl, koruna na zádi, čtvrté patro plachet, vlajka na hlavním stěžni |
+| `galera` | galley-corsair | 3 | vesla, dvě latinské plachty, ostruha, stan |
+| `pevnost` | fort-coastal | 10 | skála, bastiony, maják |
+
+Limity (hlídá je `lode.py` i `tests/model.test.ts`): detail 1,2 MB, `-lod` 200 kB, kB = 1000 B.
+
+Nová loď: `Plavidlo` umí libovolný počet dělových palub (`dela`), stupňů paluby (`stupne`), řad oken (`okna`) a stěžňů (`stezne`), stačí zkopírovat nejbližší záznam a změnit čísla. Pak řádek v `MODELS` a v `RIG` v testu.
+
+### Smlouva o názvech
+
+Souřadnice: +X příď, +Y nahoru, +Z pravobok, hladina y = 0.
+
+| Uzel | Význam |
+|---|---|
+| `trup` | trup s palubou |
+| `stezen_N` | N od přídě, 1–3; na něm visí všechno, co s ním spadne |
+| `rahna_N` | pod `stezen_N`, otáčí se podle větru |
+| `plachty_N`, `svinute_N` | pod `rahna_N`; plachty mají morf `naduti` a UV v mřížce 4×4 |
+| `kosatky`, `kosatky_svinute` | pod `stezen_1` |
+| `vratiplachta`, `latina_N` a jejich `_svinuta` | otáčejí se kolem stěžně na závětrnou stranu |
+| `vesla_L`, `vesla_P` | UV.x = vzdálenost od havlinky, podle ní vesla zabírají |
+| `delo_L_01…`, `delo_P_01…` | ústí děl od přídě k zádi, počet = `gunsPerBroadside` |
+| `stihaci_prid`, `stihaci_zad` | ústí stíhacích děl |
+| `figura`, `znak_zad` | sem hra pověsí ozdobu strany (jen detail) |
+| `vlajka`, `plamenec` | vlají po větru |
+
+Buňky UV plachet: 0–8 = stěžeň × 3 + patro, 9–11 kosatky, 12 a 15 vratiplachta a latinské, 13–14 čtvrté patro.
+
+Hra přebarvuje materiály `trup_barva`, `trup_pruh`, `trup_lem` (obruby mezi řadami děl), `platno`, `zlato`, `latka`, u pirátů i `drevo` a `paluba`. Ostatní zůstávají, jak vyšly z Blenderu.
+
+## Strany
+
+Rozhoduje `faction()` v `ship-model.ts`; piráti jsou v simulaci nepřítel, poznají se podle třídy.
+
+| Strana | Trup | Plachty | Figura a znak |
+|---|---|---|---|
+| Albion | námořnická modř, bílé pásy | čisté bílé | okřídlená Viktorie, hvězda s vavřínem |
+| Castilla | rudá, zlaté pásy, černé obruby | teplé plátno, rudá koruna na košových plachtách | korunovaný lev, štít s korunou |
+| Piráti | prkna z různých lodí, zašlé zlato | tmavé, záplatované, potrhané | rohatý kostlivec, lebka se zkříženými hnáty |
+| Kupci | holé dřevo | režné | bez ozdob |
+
+Barvy jsou v `LIVERY`; `tools/blender/nahled.py` má jejich kopii pro rendery.
