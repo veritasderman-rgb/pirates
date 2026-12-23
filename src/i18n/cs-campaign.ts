@@ -60,7 +60,7 @@ export const CS_CAMPAIGN: Record<string, string> = {
   'Captured ships': 'Obsazené lodě',
   'Too lightly armed for your fleet.': 'Do flotily má málo děl.',
   'Take into the fleet': 'Vzít do flotily',
-  'Take her and sell {s} (+{c} 🪙)': 'Vyměnit za loď {s} (+{c} 🪙)',
+  'Take her and sell {s} (+{c} 🪙)': 'Vzít místo lodi {s} (+{c} 🪙)',
   'Sell (+{c} 🪙)': 'Prodat (+{c} 🪙)',
   'sold for {c} 🪙': 'prodaná za {c} 🪙',
   'joined your fleet': 'zařazená do flotily',

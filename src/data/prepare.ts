@@ -74,7 +74,7 @@ function berth(sc: Scenario, lead: Vec2): Vec2 {
     sc.ships.every(s => dist(s.pos, p) > 220)
     && (sc.islands ?? []).every(i => !pointInPoly(p, i.poly) && distToPolyEdge(p, i.poly) > 150)
   for (let back = 450; back < 2000; back += 250) {
-    for (const side of [0, 300, -300, 600, -600]) {
+    for (const side of [300, -300, 600, -600, 0]) {
       const p = { x: lead.x - back, y: lead.y + side }
       if (free(p)) return p
     }
