@@ -3,6 +3,7 @@
  * Obrazovka: px, y dolů. Kamera sleduje vybranou loď + pan tažením, zoom
  * kolečkem. Kreslí vodu, vítr (proudnice + růžice), ostrovy, lodě, koule.
  */
+import { SimView } from './sim-view'
 import type { Ball, Contact, Island, ShipClassDef, ShipState, SimState, Vec2 } from '../sim/types'
 import { t as tr } from '../i18n/core'
 import { SHIP_CLASSES } from '../data/defs'
@@ -85,8 +86,7 @@ export class TacticalPlot {
   private wakes: Particle[] = []              // pěnová brázda (kreslí se pod loděmi)
   private wakeAt = new Map<number, number>()  // shipId → čas poslední pěny brázdy
   private shake = 0        // síla otřesu kamery (px), tlumí se
-  private snapT = 0        // performance.now() posledního snapshotu
-  private exSim = 0        // extrapolovaný sim-čas (s) od posledního snapshotu
+  private view = new SimView()
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
@@ -103,8 +103,8 @@ export class TacticalPlot {
   }
 
   setState(state: SimState): void {
-    this.state = state
-    this.snapT = performance.now()
+    this.view.push(state, this.compression || 0, performance.now())
+    this.state = this.view.at(this.compression || 0, performance.now())
     if (this.followId === null) {
       const own = state.ships.find(s => s.side === 'player' && !s.destroyed)
       if (own) { this.followId = own.id; this.selectedId = own.id }
@@ -183,10 +183,8 @@ export class TacticalPlot {
 
   follow(id: number | null): void { this.followId = id; this.userPanned = false }
 
-  /** Vizuální pozice: snapshot + extrapolace rychlostí (plynulý pohyb 60 fps). */
-  private rpos(o: { pos: Vec2; vel: Vec2 }): Vec2 {
-    return { x: o.pos.x + o.vel.x * this.exSim, y: o.pos.y + o.vel.y * this.exSim }
-  }
+  /** Vizuální pozice lodi — `this.state` už ji nese plynulou (viz SimView). */
+  private rpos(o: { pos: Vec2 }): Vec2 { return o.pos }
 
   // ---------- souřadnice ----------
   private w2s(p: Vec2): Vec2 {
@@ -285,16 +283,13 @@ export class TacticalPlot {
 
   // ---------- render ----------
   private render(): void {
-    const ctx = this.ctx, st = this.state
+    const ctx = this.ctx
+    const st = this.state = this.view.at(this.compression || 0, performance.now())
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight
     const now = performance.now()
     this.lastT = now
     if (!st) { ctx.clearRect(0, 0, cw, ch); return }
 
-    // extrapolace sim-času od posledního snapshotu (plynulý pohyb 60 fps).
-    // pozice = snapshot + vel × exSim; comp škáluje kompresi času, strop
-    // brání přestřelení, když snapshoty na chvíli váznou
-    this.exSim = Math.min((now - this.snapT) / 1000 * (this.compression || 0), 2.0)
     // počasí (plynule dohání cílovou hodnotu z rychlosti větru) — 0 klid .. 1 bouřka
     this.storm += (storminess(st.wind.speed) - this.storm) * 0.05
 
@@ -1084,7 +1079,7 @@ export class TacticalPlot {
 
   private drawBall(b: Ball): void {
     const ctx = this.ctx
-    const s = this.w2s(this.rpos(b))
+    const s = this.w2s(this.view.ball(b))
     const col = b.shot === 'chain' ? '#c8d8e0' : b.shot === 'grape' ? '#e0a060' : CLR.ball
     // tracer podél rychlosti — při přiblížení dlouhý (vidíš dráhu každé koule),
     // z výšky splyne do drobné tečky (salva). y: svět nahoru → obrazovka dolů.

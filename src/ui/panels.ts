@@ -4,6 +4,7 @@
  * přerender ze snapshotu. Akce tlačítek přes data-act delegací.
  */
 import type { ShipState, SimState, SimEvent, ShotType } from '../sim/types'
+import { put } from './dom'
 import { SHIP_CLASSES } from '../data/defs'
 import { offWindAngle, sailEfficiency, inNoGo } from '../sim/sail'
 import { forecastWind } from '../sim/wind'
@@ -88,15 +89,15 @@ export class Panels {
     const label = t(kn < 5 ? 'calm' : kn < 11 ? 'light breeze' : kn < 16 ? 'moderate wind'
       : kn < 22 ? 'fresh breeze' : kn < 28 ? 'gale' : 'storm')
     const icon = kn < 5 ? '🌤' : kn < 22 ? '🧭' : '🌩'
-    this.topbar.innerHTML =
+    put(this.topbar,
       `<span class="tb-time">⏱ ${fmtTime(state.t)}</span>`
       + `<span class="tb-comp">${btns}</span>`
-      + `<span class="tb-wind">${icon} ${tp('wind {kn} kn', { kn })} · ${label}</span>`
+      + `<span class="tb-wind">${icon} ${tp('wind {kn} kn', { kn })} · ${label}</span>`)
   }
 
   private renderLeft(state: SimState, ui: UiState): void {
     const sh = state.ships.find(s => s.id === ui.selectedId)
-    if (!sh) { this.left.innerHTML = `<div class="panel"><h3>${t('Ship')}</h3><div class="dim">${t('— none selected —')}</div></div>`; return }
+    if (!sh) { put(this.left, `<div class="panel"><h3>${t('Ship')}</h3><div class="dim">${t('— none selected —')}</div></div>`); return }
     const def = SHIP_CLASSES[sh.classId]
     const hp = sh.hullMax ?? def?.hullPoints ?? 100
     const off = (offWindAngle(sh.heading, state.wind) * 180) / Math.PI
@@ -106,7 +107,7 @@ export class Panels {
     const gpb = def?.gunsPerBroadside ?? 0
     const gunsL = Math.round(gpb * ss.gunsPort)
     const gunsR = Math.round(gpb * ss.gunsStbd)
-    this.left.innerHTML =
+    put(this.left,
       `<div class="panel"><h3>${esc(sh.name)}</h3>`
       + `<img class="ship-img" src="img/ship-${esc(sh.classId)}.png" alt="" onerror="this.style.display='none'">`
       + `<div class="row"><span>${esc(t(def?.name ?? sh.classId))}</span></div>`
@@ -126,7 +127,7 @@ export class Panels {
       + `<div class="pos ${inNoGo(offWindAngle(sh.heading, state.wind)) ? 'nogo' : eff > 0.85 ? 'good' : ''}">`
       + `${t('point of sail:')} ${POS_NAME(off)} (${Math.round(eff * 100)}%)</div>`
       + `</div>`
-      + this.forecastHtml(state, sh)
+      + this.forecastHtml(state, sh))
   }
 
   /** Předpověď počasí: nyní / +5 / +10 / +15 min + trend pro vybranou loď. */
@@ -196,10 +197,10 @@ export class Panels {
       const m = o.state === 'done' ? '■' : o.state === 'failed' ? '✗' : '□'
       return `<div class="obj ${o.state}">${m} ${esc(o.text)}</div>`
     }).join('')
-    this.right.innerHTML =
+    put(this.right,
       `<div class="panel"><h3>${t('Target')}</h3>${tHtml}</div>`
       + `<div class="panel"><h3>${t('Contacts')}</h3>${contacts || `<div class="dim">${t('calm seas')}</div>`}</div>`
-      + `<div class="panel"><h3>${t('Mission')}</h3>${objs}</div>`
+      + `<div class="panel"><h3>${t('Mission')}</h3>${objs}</div>`)
   }
 
   /**
@@ -237,7 +238,7 @@ export class Panels {
 
   private renderBottom(state: SimState, ui: UiState): void {
     const sh = state.ships.find(s => s.id === ui.selectedId)
-    if (!sh || sh.side !== 'player') { this.bottom.innerHTML = ''; return }
+    if (!sh || sh.side !== 'player') { put(this.bottom, ''); return }
     const shotTip: Record<ShotType, string> = {
       round: t('Round shot — tears the HULL. The path to sinking the enemy.'),
       chain: t('Chain shot — tears SAILS and rigging. Slows the prize (to catch it / turn to a boarding).'),
@@ -249,7 +250,7 @@ export class Panels {
     const shotBtn = (s: ShotType, label: string): string =>
       `<button data-act="shot-${s}" class="${ui.shot === s ? 'active' : ''}" title="${esc(shotTip[s])}">${label}</button>`
     const auto = sh.fireControl.mode === 'auto'
-    this.bottom.innerHTML =
+    put(this.bottom,
       `<div class="obg"><button data-act="toggle-sails" class="${sh.sailsUp ? 'active' : ''}" title="${esc(t('Set/furl sails (without them the ship gets no drive from the wind)'))}">${t('⛵ sails')}</button>`
       + `<button data-act="trim-down" title="${esc(t('Reduce sail (slower)'))}">trim −</button><button data-act="trim-up" title="${esc(t('Add sail (faster)'))}">trim +</button>`
       + `<button data-act="toggle-oars" class="${sh.oaring ? 'active' : ''}" ${SHIP_CLASSES[sh.classId]?.canRow ? '' : 'disabled'} title="${esc(t('Oars — a small drive independent of the wind (even upwind), but it tires the crew. Only some ships.'))}">${t('🚣 oars')}</button></div>`
@@ -260,7 +261,7 @@ export class Panels {
       + `<button data-act="toggle-auto" class="${auto ? 'active' : ''}" title="${esc(t('Toggle: AUTO = the ship fires its bearing broadside at the most-damaged enemy in range on its own. Off = holds fire, you fire manually (FIRE port/stbd, Q/R).'))}">${t(auto ? 'AUTO: firing' : 'AUTO: holding fire')}</button></div>`
       + this.chaserHtml(state, ui, sh)
       + `<div class="obg"><button data-act="demand" title="${esc(t('Demand the target strike her colours. Odds rise with her damage, crew losses and your superiority. Once she strikes, you can board her.'))}">${t('demand surrender')}</button>`
-      + `<button data-act="board" title="${esc(t('Boarding: lay alongside the target at ~60 m and give the order — the boarding party then fights on its own (watch the meter). Until she strikes, it is a bloody melee: both crews lose men, the weaker more. Grape shot softens her up first. If you bleed out, the party withdraws. A captured ship = a prize (more points than sinking).'))}">${t('boarding')}</button></div>`
+      + `<button data-act="board" title="${esc(t('Boarding: lay alongside the target at ~60 m and give the order — the boarding party then fights on its own (watch the meter). Until she strikes, it is a bloody melee: both crews lose men, the weaker more. Grape shot softens her up first. If you bleed out, the party withdraws. A captured ship = a prize (more points than sinking).'))}">${t('boarding')}</button></div>`)
   }
 
   /** Stíhací děla (příď/záď) — jen má-li je loď; slabá palba podél osy v honičce. */

@@ -35,7 +35,7 @@ async def main(vystup: str) -> None:
         await pg.goto('http://localhost:5199/tools/snimky/index.html?q=high')
         await pg.wait_for_function('window.film')
         await pg.evaluate('film.frame(.02)')
-        await pg.wait_for_function('film.ready()', polling=300)
+        await pg.wait_for_function('(film.frame(.001), film.ready())', polling=300)
         await pg.evaluate(PRIPRAVA)
         ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', '-',
                                '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', vystup], stdin=subprocess.PIPE)

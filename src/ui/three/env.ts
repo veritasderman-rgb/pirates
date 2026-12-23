@@ -131,7 +131,8 @@ export class Sky {
         }`,
     }))
     this.mesh.frustumCulled = false
-    this.mesh.renderOrder = -10
+    // až po moři a lodích: kreslí se jen tam, kde ji nic nezakrývá
+    this.mesh.renderOrder = 4
     this.setStorm(0)
   }
 

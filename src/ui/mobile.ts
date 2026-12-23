@@ -7,6 +7,7 @@
 import type { Hud, PanelAction, UiState } from './panels'
 import type { Renderer } from './renderer'
 import type { ShipState, SimState, ShotType } from '../sim/types'
+import { put } from './dom'
 import { SHIP_CLASSES } from '../data/defs'
 import { weatherGage, rakeAvailable, bestBroadside, bestChaser } from '../sim/weapons'
 import { boardingOdds } from '../sim/surrender'
@@ -52,10 +53,10 @@ function pip(icon: string, v: number, title: string): string {
 
 /** Kompas větru: kruh + šipka směru (kam vane) + uzly. */
 function windDial(dir: number, kn: number): string {
-  const deg = -dir * 180 / Math.PI // svět y nahoru → obrazovka
+  const deg = Math.round(-dir * 90 / Math.PI) * 2 // po 2°, svět y nahoru → obrazovka
   return `<div class="mh-wind"><svg viewBox="-12 -12 24 24" width="34" height="34">`
     + `<circle r="11" class="mh-wind-c"/>`
-    + `<g transform="rotate(${deg.toFixed(1)})"><path d="M9 0 L-4 -5 L-1 0 L-4 5 Z" class="mh-wind-a"/></g>`
+    + `<g transform="rotate(${deg})"><path d="M9 0 L-4 -5 L-1 0 L-4 5 Z" class="mh-wind-a"/></g>`
     + `</svg><span class="mh-wind-kn">${kn}</span></div>`
 }
 
@@ -145,29 +146,31 @@ export class MobileHud implements Hud {
       const mk = o.state === 'done' ? '■' : o.state === 'failed' ? '✗' : '□'
       return `<div class="mh-obj ${o.state}">${mk} ${esc(o.text)}</div>`
     }).join('')
-    this.top.innerHTML =
-      `<button data-act="comp-${running ? 0 : 1}" class="mh-play">${running ? '❚❚' : '▶'}</button>`
-      + `<span class="mh-time">${m}:${sec.toString().padStart(2, '0')}</span>`
-      + `<span class="mh-spd">${spd}</span>`
-      + windDial(state.wind.dir, kn)
-      + `<div class="mh-objs">${objs}</div>`
+    // každý díl zvlášť: tikající čas a vítr nesmí přestavovat tlačítka vedle
+    if (!this.top.firstChild) this.top.innerHTML = '<span></span><span class="mh-time"></span><span class="mh-spd"></span><span></span><div class="mh-objs"></div>'
+    const [play, time, speed, wind, goals] = [...this.top.children]
+    put(play, `<button data-act="comp-${running ? 0 : 1}" class="mh-play">${running ? '❚❚' : '▶'}</button>`)
+    put(time, `${m}:${sec.toString().padStart(2, '0')}`)
+    put(speed, spd)
+    put(wind, windDial(state.wind.dir, kn))
+    put(goals, objs)
   }
 
   private renderStatus(state: SimState, ui: UiState): void {
     const sh = state.ships.find(s => s.id === ui.selectedId)
-    if (!sh) { this.status.innerHTML = ''; return }
+    if (!sh) { put(this.status, ''); return }
     const def = SHIP_CLASSES[sh.classId]
     const hp = sh.hullMax ?? def?.hullPoints ?? 100
     const ss = sh.subsystems
     const guns = (ss.gunsPort + ss.gunsStbd) / 2
-    this.status.innerHTML =
+    put(this.status,
       pip('🛡', sh.hull / hp, t('hull')) + pip('⛵', ss.rigging, t('rigging')) + pip('🧭', ss.rudder, t('rudder'))
-      + pip('💥', guns, t('Guns')) + pip('👥', ss.crew, t('crew')) + pip('🚩', sh.morale, t('morale'))
+      + pip('💥', guns, t('Guns')) + pip('👥', ss.crew, t('crew')) + pip('🚩', sh.morale, t('morale')))
   }
 
   private renderTarget(state: SimState, ui: UiState): void {
     const tgt = ui.targetId !== null ? state.ships.find(s => s.id === ui.targetId) : undefined
-    if (!tgt || tgt.destroyed) { this.target.innerHTML = ''; return }
+    if (!tgt || tgt.destroyed) { put(this.target, ''); return }
     const con = state.contacts.player.find(c => c.shipId === tgt.id)
     const known = !!(con && con.idQuality >= 1)
     // živá data (trup, gage, rake, šance) jen u aktuálně viditelného a
@@ -191,15 +194,15 @@ export class MobileHud implements Hud {
       ? `<div class="mh-t-bar"><i style="width:${Math.round(Math.max(0, tgt.hull / hp) * 100)}%"></i></div>`
         + `<div class="mh-t-ics">${bits.join('')}</div>`
       : `<div class="mh-t-lost">${t(con?.memory ? 'contact lost' : 'unidentified')}</div>`
-    this.target.innerHTML =
+    put(this.target,
       `<div class="mh-t-main"><div class="mh-t-name">${esc(known ? tgt.name : t('Unknown contact'))} ${badge}</div>`
       + body + `</div>`
-      + oddsRing
+      + oddsRing)
   }
 
   private renderActions(state: SimState, ui: UiState): void {
     const sh = state.ships.find(s => s.id === ui.selectedId)
-    if (!sh || sh.side !== 'player') { this.actions.innerHTML = ''; return }
+    if (!sh || sh.side !== 'player') { put(this.actions, ''); return }
     const def = SHIP_CLASSES[sh.classId]
     const auto = sh.fireControl.mode === 'auto'
     const hasTgt = ui.targetId !== null
@@ -215,16 +218,17 @@ export class MobileHud implements Hud {
     const btn = (act: PanelAction, icon: string, label: string, on = false, dis = false): string =>
       `<button data-act="${act}" class="mh-btn ${on ? 'on' : ''}" ${dis ? 'disabled' : ''}>`
       + `<span class="mh-bi">${icon}</span><span class="mh-bl">${label}</span></button>`
-    const ctx = tgt && tgt.side !== 'player' && !tgt.destroyed
-      ? (!tgt.surrendered ? btn('demand', '⚑', t('surr')) : '') + btn('board', '⚓', t('Board').toLowerCase())
-      : ''
-    this.actions.innerHTML =
+    // výzva a boarding mají stálé místo; dřív se objevily až s cílem a posunuly celou lištu
+    const foe = !!tgt && tgt.side !== 'player' && !tgt.destroyed
+    const ctx = btn('demand', '⚑', t('surr'), false, !foe || !!tgt?.surrendered)
+      + btn('board', '⚓', t('Board').toLowerCase(), false, !foe || !!tgt?.boarded)
+    put(this.actions,
       btn('toggle-sails', '⛵', t('sails'), sh.sailsUp)
       + btn('toggle-oars', '🚣', t('oars'), sh.oaring, !def?.canRow)
       + btn('shot-cycle', SHOT_ICON[ui.shot], t(SHOT_TAG[ui.shot]))
       + btn('fire', '🔥', t('FIRE'), false, !canFire)
       + btn('toggle-auto', auto ? '🎯' : '✋', t(auto ? 'auto' : 'hold'), auto)
-      + ctx
+      + ctx)
   }
 
   private openSheet(mode: 'own' | 'target'): void {
@@ -249,9 +253,9 @@ export class MobileHud implements Hud {
   private renderSheet(state: SimState, ui: UiState): void {
     const body = this.sheet.querySelector('.mh-sh-body')
     if (!body) return
-    body.innerHTML = this.sheetMode === 'target'
+    put(body, this.sheetMode === 'target'
       ? this.buildTargetSheet(state, ui)
-      : this.buildOwnSheet(state, ui)
+      : this.buildOwnSheet(state, ui))
   }
 
   /** Řádek listu: štítek + hodnota, volitelně barevný proužek dle podílu. */
