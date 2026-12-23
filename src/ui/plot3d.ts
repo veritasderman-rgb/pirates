@@ -15,6 +15,7 @@ import { hashNoise } from '../sim/rng'
 import { storminess, windAt } from '../sim/wind'
 import { lightFor, makeNoise, Sky, type Light } from './three/env'
 import { Ocean } from './three/ocean'
+import { Chart } from './three/chart'
 import { Kind, Particles } from './three/particles'
 import { MODELS, preload, ShipModel } from './three/ship-model'
 import { deviceTier } from './mobile'
@@ -83,6 +84,7 @@ export class Plot3D implements Renderer {
   private sky: Sky | null = null
   private ocean: Ocean | null = null
   private fx: Particles
+  private chart: Chart
   private sun = new THREE.DirectionalLight(0xffffff, 1)
   private hemi = new THREE.HemisphereLight(0xffffff, 0x1f4a60, 1)
   private muzzle = new THREE.PointLight(0xff9a40, 0, 160, 1.6)
@@ -130,6 +132,7 @@ export class Plot3D implements Renderer {
     this.shot.frustumCulled = false
     this.scene.add(this.shot)
     this.buildRain()
+    this.chart = new Chart(this.scene, canvas.parentElement ?? document.body)
 
     this.resize()
     // na výšku drženém telefonu začni dál, ať se loď vejde celá
@@ -344,6 +347,7 @@ export class Plot3D implements Renderer {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / Math.max(1, h)
     this.camera.updateProjectionMatrix()
+    this.chart.resize(w, h)
   }
 
   // ---------- world (x,y sever) → three (x,0,-y) ----------
@@ -458,6 +462,8 @@ export class Plot3D implements Renderer {
       const pad = d * 0.022
       box.min.set(-a.len * 0.55 - pad, -4 - pad, -a.beam * 0.6 - pad)
       box.max.set(a.len * 0.75 + pad, a.len * 0.95 + pad, a.beam * 0.6 + pad)
+      // vlastní vybraná loď zblízka zabírá půl obrazu: ťuknutí na vodu za plachtami má být kurz
+      if (id === this.selectedId && d < 700) { box.min.set(-a.len * 0.5, -2, -a.beam * 0.5); box.max.set(a.len * 0.5, 7, a.beam * 0.5) }
       a.group.updateMatrixWorld()
       ray.copy(this.raycaster.ray).applyMatrix4(inv.copy(a.group.matrixWorld).invert())
       if (ray.intersectBox(box, hit) && d < bd) { bd = d; best = id }
@@ -663,6 +669,11 @@ export class Plot3D implements Renderer {
     this.updateLight(t)
     this.syncBalls(st)
     this.syncTactics(st)
+    this.chart.update(st, {
+      selected: this.selectedId, target: this.targetId, camera: this.camera, yaw: this.yaw, dist: this.dist, now: performance.now(),
+      height: (x, z) => this.ocean!.height(x, z), at: id => { const a = this.actors.get(id); return a?.group.visible ? a.group.position : null },
+      w: this.canvas.clientWidth, h: this.canvas.clientHeight,
+    })
 
     const live = new Map<number, { x: number; z: number; dx: number; dz: number; v: number }>()
     for (const sh of st.ships) {
