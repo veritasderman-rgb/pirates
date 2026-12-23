@@ -844,7 +844,8 @@ export class Plot3D implements Renderer {
       this.dist *= Math.pow(g.dist / this.dist, k)
       this.yaw += (g.yaw - this.yaw) * k
       this.pitchOff += (g.pitchOff - this.pitchOff) * k
-      if (Math.abs(Math.log(g.dist / this.dist)) < 0.004 && Math.abs(g.yaw - this.yaw) < 0.004) this.glide = null
+      if (Math.abs(Math.log(g.dist / this.dist)) < 0.004 && Math.abs(g.yaw - this.yaw) < 0.004
+        && Math.abs(g.pitchOff - this.pitchOff) < 0.004) this.glide = null
     }
     if (this.followId !== null && !this.userPanned) {
       const f = st.ships.find(s => s.id === this.followId)
