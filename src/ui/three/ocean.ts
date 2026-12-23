@@ -45,6 +45,8 @@ export class Ocean {
   private u: Record<string, THREE.IUniform>
   private dirs: { x: number; z: number; k: number; a: number; w: number }[] = []
   private swell = 1
+  /** 1 = volné moře, u břehu a nad útesem méně; stejný vzorec má vertex shader */
+  private calm: (x: number, z: number) => number
   private time = 0
 
   // brázdy a kruhy po dopadech se kreslí shora do textury, kterou voda čte jako pěnu
@@ -68,6 +70,7 @@ export class Ocean {
     const foamPx = detail === 'high' ? FOAM_SIZE : FOAM_SIZE / 2
     this.foamRT = new THREE.WebGLRenderTarget(foamPx, foamPx, { depthBuffer: false })
     const shallow = shallowMap(islands)
+    this.calm = shallow.calm
     this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
       uTime: { value: 0 }, uSwell: { value: 1 }, uGust: { value: 0.5 },
       uWave: { value: this.dirs.map(d => new THREE.Vector4(d.x, d.z, d.k, d.a)) },
@@ -82,7 +85,7 @@ export class Ocean {
     this.u.uNoise = { value: noise }
     this.u.uFoam = { value: this.foamRT.texture }
     this.u.uShallow = { value: shallow.tex }
-    Object.assign(this.u, { uHorizon: sky.uHorizon, uZenith: sky.uZenith, uSunCol: sky.uSunCol, uSunDir: sky.uSunDir, uStorm: sky.uStorm })
+    Object.assign(this.u, { uHorizon: sky.uHorizon, uZenith: sky.uZenith, uSunCol: sky.uSunCol, uSunDir: sky.uSunDir, uStorm: sky.uStorm, uNight: sky.uNight })
 
     this.mesh = new THREE.Mesh(polarGrid(detail === 'high' ? 170 : 96, detail === 'high' ? 200 : 112), new THREE.ShaderMaterial({
       uniforms: this.u, lights: true, defines: detail === 'low' ? { LOW: 1 } : {},
@@ -90,6 +93,7 @@ export class Ocean {
         #include <common>
         #include <shadowmap_pars_vertex>
         ${WAVE_GLSL}
+        uniform sampler2D uShallow; uniform vec4 uShallowBox;
         varying vec2 vP; varying vec3 vW;
         #ifdef LOW
         varying vec4 vSl;                                // sklon vln, zpěnění hřebene, výška
@@ -98,6 +102,10 @@ export class Ocean {
           vec2 p = position.xz + modelMatrix[3].xz;
           float far = length(position.xz) * 0.034;         // rozteč mřížky roste od středu
           vec3 o = waveOffset(p, far);
+          // nad mělčinou se vlny srazí, jinak by v bouřce prorážely pláž
+          vec2 su = (p - uShallowBox.xy) / uShallowBox.zw;
+          float calm = 1.0 - 0.88 * smoothstep(0.30, 0.95, texture2D(uShallow, su).r * step(abs(su.x - 0.5), 0.5) * step(abs(su.y - 0.5), 0.5));
+          o *= calm;
           vP = p;
           vec4 worldPosition = vec4(p.x + o.x, o.y, p.y + o.z, 1.0);
           vW = worldPosition.xyz;
@@ -166,7 +174,7 @@ export class Ocean {
 
           float shadow = getShadowMask();
           float sun = 1.0 - uStorm * 0.92;
-          float light = 0.42 + 0.58 * sun * mix(0.35, 1.0, shadow);
+          float light = (0.42 + 0.58 * sun * mix(0.35, 1.0, shadow)) * (1.0 - uNight * 0.62);
           vec3 deep = mix(vec3(0.004, 0.040, 0.062), vec3(0.016, 0.040, 0.050), uStorm);
           vec3 body = deep + vec3(0.004, 0.062, 0.060) * mix(clamp(h * 0.5 / max(uSwell, 0.2) + 0.45, 0.0, 1.2), 0.5, smoothstep(150.0, 900.0, dist) * 0.8);
           vec3 sand = mix(vec3(0.030, 0.270, 0.270), vec3(0.260, 0.400, 0.290), sh * sh);
@@ -191,7 +199,7 @@ export class Ocean {
           vec2 edge = smoothstep(vec2(0.0), vec2(0.04), fu) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - fu);
           float wake = texture2D(uFoam, fu).r * edge.x * edge.y;
           float surf = sh2.g * (0.55 + 0.45 * sin(uTime * 0.9 + n3.r * 14.0));
-          float amount = clamp(max(max(crest * 0.85, wake), surf), 0.0, 1.0);
+          float amount = clamp(max(max(crest * 0.62, wake), surf), 0.0, 1.0);
           float foam = smoothstep(1.0 - amount, 1.32 - amount * 0.75, cells + amount * 0.18) * step(0.02, amount);
           #ifndef LOW
           vec2 al = vec2(dot(vP, wd), dot(vP, vec2(-wd.y, wd.x)));
@@ -309,7 +317,7 @@ export class Ocean {
   height(x: number, z: number): number {
     let y = 0
     for (const d of this.dirs) y += d.a * this.swell * Math.sin(d.k * (d.x * x + d.z * z) - d.w * this.time)
-    return y
+    return y * this.calm(x, z)
   }
 
   ring(x: number, z: number, r: number): void {
@@ -441,7 +449,7 @@ function polarGrid(rings: number, segs: number): THREE.BufferGeometry {
 }
 
 /** Mapa mělčin: R = jak mělko, G = příbojová pěna u břehu a na hraně útesu. */
-function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4 } {
+function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4; calm: (x: number, z: number) => number } {
   const M = 420, S = 1024
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
   for (const i of islands) for (const p of i.poly) {
@@ -469,10 +477,28 @@ function shallowMap(islands: Island[]): { tex: THREE.Texture; box: THREE.Vector4
       ctx.stroke(path)
     }
     ctx.fillStyle = `rgb(${Math.round(255 * top)},0,0)`; ctx.fill(path)
-    ctx.strokeStyle = `rgba(0,${reef ? 120 : 235},0,1)`; ctx.lineWidth = reef ? 26 : 34; ctx.stroke(path)
+    // příboj slábne směrem od břehu, ať nekončí ostrou hranou
+    for (let i = 1; i <= 8; i++) {
+      ctx.strokeStyle = `rgb(0,${Math.round((reef ? 120 : 225) * i / 8)},0)`
+      ctx.lineWidth = (reef ? 40 : 74) * (1 - (i - 1) / 9); ctx.stroke(path)
+    }
   }
   const tex = new THREE.CanvasTexture(c)
   tex.flipY = false
   tex.colorSpace = THREE.NoColorSpace
-  return { tex, box: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }
+  // tatáž mapa pro výpočet na procesoru (lodě a pěna leží na stejné hladině, jaká se kreslí)
+  const P = 256, small = document.createElement('canvas'); small.width = small.height = P
+  const sm = small.getContext('2d', { willReadFrequently: true })!
+  sm.drawImage(c, 0, 0, P, P)
+  const px = sm.getImageData(0, 0, P, P).data
+  const calm = (x: number, z: number): number => {
+    const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0)
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return 1
+    const a = u * P - 0.5, b = v * P - 0.5, i = Math.floor(a), j = Math.floor(b), fu = a - i, fv = b - j
+    const at = (p: number, q: number): number => px[(Math.min(P - 1, Math.max(0, q)) * P + Math.min(P - 1, Math.max(0, p))) * 4] / 255
+    const r = (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv
+    const t = Math.min(1, Math.max(0, (r - 0.30) / 0.65))
+    return 1 - 0.88 * t * t * (3 - 2 * t)
+  }
+  return { tex, box: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0), calm }
 }
