@@ -228,9 +228,12 @@ const menuImg = (file: string): string =>
  * obrázek, dokud se klip nenačte — a `wireBriefMedia` ho nechá napevno, když
  * video chybí. Hra tak vypadá dobře i bez vygenerovaných videí.
  */
+/** mise s rozpohybovaným briefingem (public/video/brief-*.mp4) */
+const BRIEF_VIDEOS = new Set(['mission01', 'mission02', 'mission03'])
 const briefMedia = (missionId: string): string => {
   const scene = MISSION_SCENES[missionId]
   if (!scene) return ''
+  if (!BRIEF_VIDEOS.has(missionId)) return `<img class="brief-img" src="img/${esc(scene)}" alt="" onerror="this.remove()">`
   return `<video class="brief-video" poster="img/${esc(scene)}" src="video/brief-${esc(missionId)}.mp4"`
     + ` autoplay muted loop playsinline></video>`
 }

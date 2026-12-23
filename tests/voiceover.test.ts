@@ -47,7 +47,7 @@ describe('dabing — manifest a klipy', () => {
         for (const a of trg.actions) {
           if (a.kind !== 'comm' && a.kind !== 'message') continue
           const id = `${missionId}-${trg.id}${n++ ? `-${n}` : ''}`
-          if (!ids.has(id)) missing.push(id)
+          if (!trg.silent && !ids.has(id)) missing.push(id)
         }
       }
     }

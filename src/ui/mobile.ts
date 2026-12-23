@@ -5,6 +5,7 @@
  * jen barevné ikonové ukazatele, palcová lišta akcí a bublinové hlášky.
  */
 import type { Hud, PanelAction, UiState } from './panels'
+import { namedInText, speakerName } from './panels'
 import type { Renderer } from './renderer'
 import type { ShipState, SimState, ShotType } from '../sim/types'
 import { put } from './dom'
@@ -372,11 +373,18 @@ export class MobileHud implements Hud {
       if (e.kind === 'ballMiss' || e.kind === 'ballHit' || e.kind === 'gunFire') continue
       const div = document.createElement('div')
       div.className = `mh-toast ${e.speaker ? 'comm' : ''}`
-      div.textContent = e.text
+      if (e.speaker && !namedInText(e.text)) {
+        const who = document.createElement('b')
+        who.textContent = `${e.as ?? speakerName(e.speaker)}: `
+        div.appendChild(who)
+      }
+      div.append(e.text)
       this.toasts.appendChild(div)
       const el = div
-      setTimeout(() => { el.style.opacity = '0' }, 3200)
-      setTimeout(() => { el.remove() }, 3800)
+      // delší věta potřebuje víc času na přečtení
+      const ms = Math.max(3200, Math.min(9000, e.text.length * 55))
+      setTimeout(() => { el.style.opacity = '0' }, ms)
+      setTimeout(() => { el.remove() }, ms + 600)
     }
     while (this.toasts.childElementCount > 4) this.toasts.removeChild(this.toasts.firstChild!)
   }

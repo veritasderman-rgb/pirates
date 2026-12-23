@@ -1,5 +1,6 @@
 /** Registr scénářů kampaně (pořadí = pořadí v menu). */
 import type { Scenario } from '../../sim/types'
+import { dialogueTriggers } from '../dialogues'
 import { mission00 } from './mission00'
 import { mission01 } from './mission01'
 import { mission02 } from './mission02'
@@ -32,3 +33,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   side01,
   side02,
 }
+
+// hovory posádky a de Vegy leží stranou (data/dialogues.ts); připojují se na konec,
+// takže pořadí a id spouštěčů mise zůstávají
+for (const sc of Object.values(SCENARIOS)) sc.triggers.push(...dialogueTriggers(sc.id))

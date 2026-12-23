@@ -119,7 +119,7 @@ function runAction(state: SimState, a: TriggerAction, voiceId?: string): void {
       state.events.push({ t: state.t, kind: 'message', text: a.text ?? '', speaker: a.speaker, slowdown: true, voiceId })
       break
     case 'comm':
-      state.events.push({ t: state.t, kind: 'comm', text: a.text ?? '', speaker: a.speaker, slowdown: true, voiceId })
+      state.events.push({ t: state.t, kind: 'comm', text: a.text ?? '', speaker: a.speaker, slowdown: !a.chatter, voiceId, as: a.as })
       break
     case 'setDoctrine': {
       const s = shipById(state, a.shipId ?? -1)

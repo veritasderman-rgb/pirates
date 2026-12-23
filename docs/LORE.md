@@ -197,6 +197,11 @@ zároveň názvy souborů portrétů (`public/img/<klíč>.webp`, viz
 - **Hlídka Pip** *(`lookout`)* — nejmladší z posádky, oči na stěžni.
 - **Lodní mistr Tarr** *(`bosun`)* — drží loď pohromadě, velí opravám a výsadku.
 
+Hovory posádky během bitvy jsou v `src/data/dialogues.ts`. **Pip** v kampani roste: z kluka, který se
+přepočítá, je po Třech majácích kadet a u Corony úřadující poručík. **Hargrove** má s de Vegou starý účet:
+před jedenácti lety vytáhl de Vega proti lodi Amity bílou vlajku a střílel dál, zahynulo devět mužů od jeho
+děl. **De Vega** si vede účetní knihu a kapitán v ní mise od mise zdražuje, až jeho cenu škrtne.
+
 **Protivníci:**
 - **Silas Rourke „Černý příboj"** *(`pirate-captain`)* — pirátský kapitán
   Mělčiny, velitel smečky. Zprvu obyčejný lupič; jeho zapečetěné rozkazy
