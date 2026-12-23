@@ -207,11 +207,12 @@ export function collectAIOrders(state: SimState): Order[] {
         if (!ship.sailsUp) orders.push({ kind: 'setSails', shipId: ship.id, on: true })
         // loď vzbuzená z kotvy (trim 0) musí rozvinout plátno, jinak by jen stála
         if (ship.trim < 0.2) orders.push({ kind: 'setTrim', shipId: ship.id, trim: 1 })
-        // doprovod z flotily bitvu nezačíná: drží se vlajkové lodi, dokud nepadne
-        // její první rána nebo se nepřítel sám nepřiblíží na dostřel
+        // doprovod z flotily bitvu nezačíná: drží se vlajkové lodi se
+        // zavřenými střílnami, dokud nepadne její první rána
         const lead = ship.escort && state.stats.salvos + state.stats.chasers === 0
           ? state.ships.find(s => s.side === ship.side && s.doctrine === 'player' && !s.destroyed) : undefined
-        if (lead && !(foes[0]?.d < (SHIP_CLASSES[ship.classId]?.gunRange ?? 500))) {
+        if (lead) {
+          if (ship.fireControl.mode === 'auto') orders.push({ kind: 'setFireControl', shipId: ship.id, fc: { ...ship.fireControl, mode: 'hold' } })
           if (dist(ship.pos, lead.pos) > 400) {
             orders.push({ kind: 'setCourse', shipId: ship.id, dest: { ...lead.pos }, arriveAtRest: false })
           }
