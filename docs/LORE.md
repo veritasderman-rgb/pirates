@@ -178,7 +178,7 @@ rozpoutá, nebo jí předejde.
 ## 5. Postavy
 
 Jména v závorkách jsou klíče mluvčích (`Speaker` v `src/sim/types.ts`) a
-zároveň názvy souborů portrétů (`public/img/<klíč>.png`, viz
+zároveň názvy souborů portrétů (`public/img/<klíč>.webp`, viz
 [`ART_PROMPTS.md`](ART_PROMPTS.md)).
 
 **Albion (spojenci):**
