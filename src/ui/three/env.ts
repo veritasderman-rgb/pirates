@@ -9,16 +9,46 @@ export interface Light {
   az: number; el: number
   horizon: number; zenith: number; sun: number
   sunPower: number; ambient: number; exposure: number
+  /** 0 den … 1 noc: hvězdy, měsíc místo slunce, tmavá voda, svítící majáky */
+  night?: number
+  /** dohlednost proti jasnému dni (1 = jasno, 0.4 = mlha) */
+  haze?: number
+  /** jak moc je zataženo, i když zrovna nefouká 0..1 */
+  gloom?: number
 }
 
-/** běžný den: slunce z boku výchozí kamery, ať odlesk nepřekrývá bojiště */
-const DEN: Light = { az: 218, el: 44, horizon: 0xb9d3dc, zenith: 0x3f7fb5, sun: 0xfff1d8, sunPower: 3.0, ambient: 0.75, exposure: 0.95 }
-/** pozdní odpoledne: nízké teplé slunce, které prosvítá plachtami */
-const PODVECER: Light = { az: 158, el: 21, horizon: 0xe2bf93, zenith: 0x4a7198, sun: 0xffcf94, sunPower: 3.5, ambient: 0.62, exposure: 0.98 }
-
-/** Každá mise má mít vlastní světlo; zatím je naladěná mise 3 (vzorek ke schválení). */
-const LIGHTS: Record<string, Light> = { mission03: PODVECER }
-export const lightFor = (scenarioId: string): Light => LIGHTS[scenarioId] ?? DEN
+/** Každá mise má vlastní denní dobu a počasí; kresba lodí zůstává všude čitelná. */
+export const LIGHTS: Record<string, Light> = {
+  // akademie: čisté dopoledne, na kterém se dobře učí
+  mission00: { az: 218, el: 44, horizon: 0xb9d3dc, zenith: 0x3f7fb5, sun: 0xfff1d8, sunPower: 3.0, ambient: 0.75, exposure: 0.95 },
+  // první hlídka: časné ráno, slunce kousek nad obzorem
+  mission01: { az: 32, el: 17, horizon: 0xf0cfa8, zenith: 0x5b8fbd, sun: 0xffdca8, sunPower: 3.2, ambient: 0.68, exposure: 1.0 },
+  // konvoj v úžině: ranní mlha kolem Mlžného ostrova
+  mission02: { az: 60, el: 27, horizon: 0xcbd3d1, zenith: 0x90a9b4, sun: 0xfff0d6, sunPower: 1.9, ambient: 0.95, exposure: 0.98, haze: 0.42 },
+  // vlčí past: pozdní odpoledne, nízké slunce prosvítá plachtami
+  mission03: { az: 158, el: 21, horizon: 0xe2bf93, zenith: 0x4a7198, sun: 0xffcf94, sunPower: 3.5, ambient: 0.62, exposure: 0.98 },
+  // depeše: tropické poledne
+  mission04: { az: 250, el: 68, horizon: 0xc4e2e4, zenith: 0x2b7cc0, sun: 0xfffaf0, sunPower: 3.5, ambient: 0.8, exposure: 0.9 },
+  // hnízdo: šedivé svítání, nízká oblačnost
+  mission05: { az: 20, el: 13, horizon: 0xbfb3a4, zenith: 0x59707f, sun: 0xffc79a, sunPower: 2.0, ambient: 0.8, exposure: 1.02, haze: 0.62, gloom: 0.35 },
+  // tři majáky: rudý západ, majáky už svítí
+  mission06: { az: 186, el: 9, horizon: 0xf0925a, zenith: 0x4c4f80, sun: 0xff9a55, sunPower: 3.2, ambient: 0.72, exposure: 1.02, night: 0.4 },
+  // odveta: studený větrný den, mraky a ostré světlo
+  mission07: { az: 300, el: 34, horizon: 0xa9bcc6, zenith: 0x3d6584, sun: 0xf4f3ea, sunPower: 2.5, ambient: 0.78, exposure: 0.95, gloom: 0.3 },
+  // hon na de Vegu: pod těžkými mraky před bouří
+  mission08: { az: 140, el: 24, horizon: 0x94a19d, zenith: 0x3a4c58, sun: 0xffe2ae, sunPower: 2.3, ambient: 0.8, exposure: 1.0, haze: 0.75, gloom: 0.6 },
+  // blokáda Cádizu: rozpálené odpoledne, opar od pevniny
+  mission09: { az: 205, el: 52, horizon: 0xe6dabd, zenith: 0x5b98bd, sun: 0xfff2d2, sunPower: 3.4, ambient: 0.8, exposure: 0.9, haze: 0.7 },
+  // stříbrná flota: úsvit za zády kotviště
+  mission10: { az: 338, el: 12, horizon: 0xf3c4a6, zenith: 0x6583b4, sun: 0xffc792, sunPower: 3.1, ambient: 0.75, exposure: 1.0 },
+  // finále: poslední světlo dne
+  mission11: { az: 172, el: 11, horizon: 0xe58a52, zenith: 0x35416a, sun: 0xffa35e, sunPower: 3.6, ambient: 0.68, exposure: 1.05, night: 0.2 },
+  // pašeráci: soumrak po západu, na obzoru zbytek světla
+  side01: { az: 176, el: 15, horizon: 0xb98a92, zenith: 0x2c4068, sun: 0xffb7a0, sunPower: 2.1, ambient: 0.85, exposure: 1.12, night: 0.5 },
+  // falešný maják: měsíčná noc
+  side02: { az: 128, el: 36, horizon: 0x33506a, zenith: 0x0d1a30, sun: 0xbcd2f2, sunPower: 1.9, ambient: 1.15, exposure: 1.3, night: 1, haze: 0.8 },
+}
+export const lightFor = (scenarioId: string): Light => LIGHTS[scenarioId] ?? LIGHTS.mission00
 
 export const sunVector = (l: Light): THREE.Vector3 => {
   const a = THREE.MathUtils.degToRad(l.az), e = THREE.MathUtils.degToRad(l.el)
@@ -30,12 +60,13 @@ export interface SkyUniforms {
   uHorizon: { value: THREE.Color }; uZenith: { value: THREE.Color }
   uSunCol: { value: THREE.Color }; uSunDir: { value: THREE.Vector3 }
   uStorm: { value: number }
+  uNight: { value: number }
   [k: string]: THREE.IUniform
 }
 
 export const SKY_GLSL = /* glsl */`
 uniform vec3 uHorizon, uZenith, uSunCol, uSunDir;
-uniform float uStorm;
+uniform float uStorm, uNight;
 vec3 skyColor(vec3 d) {
   float h = max(d.y, 0.0);
   vec3 c = mix(uHorizon, uZenith, 1.0 - exp(-h * 3.2));
@@ -98,7 +129,7 @@ export class Sky {
     this.uniforms = {
       uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() },
       uSunCol: { value: new THREE.Color() }, uSunDir: { value: sunVector(light) },
-      uStorm: { value: 0 }, uNoise: { value: noise }, uTime: { value: 0 },
+      uStorm: { value: 0 }, uNight: { value: light.night ?? 0 }, uNoise: { value: noise }, uTime: { value: 0 },
     }
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uniforms,
@@ -113,7 +144,15 @@ export class Sky {
           vec3 d = normalize(vDir);
           vec3 c = skyColor(d);
           float s = max(dot(d, uSunDir), 0.0);
-          c += uSunCol * smoothstep(0.99965, 0.99985, s) * 12.0 * (1.0 - uStorm);
+          // slunce; v noci měsíc: větší, bledší kotouč
+          float disc = mix(smoothstep(0.99965, 0.99985, s) * 12.0, smoothstep(0.99975, 0.99982, s) * 2.2, step(0.9, uNight));
+          c += uSunCol * disc * (1.0 - uStorm);
+          if (uNight > 0.3 && d.y > 0.02) {
+            vec2 g = d.xz / (d.y + 0.35) * 95.0, id = floor(g);
+            float q = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+            float star = step(0.955, q) * smoothstep(0.30, 0.02, length(fract(g) - 0.5 - (vec2(fract(q * 91.7), fract(q * 57.3)) - 0.5) * 0.5));
+            c += vec3(0.8, 0.88, 1.0) * star * (0.35 + 0.9 * fract(q * 733.0)) * smoothstep(0.3, 1.0, uNight) * (1.0 - uStorm) * smoothstep(0.02, 0.2, d.y);
+          }
           if (d.y > 0.0) {
             vec2 p = d.xz / (d.y + 0.12) * 0.10;
             float n = texture2D(uNoise, p + uTime * 0.0006).r * 0.62 + texture2D(uNoise, p * 2.7 - uTime * 0.0004).r * 0.28
@@ -138,10 +177,10 @@ export class Sky {
 
   /** 0 = klid, 1 = bouřka: obloha šedne, slunce slábne. */
   setStorm(s: number): void {
-    const u = this.uniforms
+    const u = this.uniforms, dim = 1 - (this.base.night ?? 0) * 0.72
     u.uStorm.value = s
-    u.uHorizon.value.setHex(this.base.horizon).lerp(this.cTmp.setHex(0x66757c), s * 0.85)
-    u.uZenith.value.setHex(this.base.zenith).lerp(this.cTmp.setHex(0x303d47), s * 0.85)
+    u.uHorizon.value.setHex(this.base.horizon).lerp(this.cTmp.setHex(0x66757c).multiplyScalar(dim), s * 0.85)
+    u.uZenith.value.setHex(this.base.zenith).lerp(this.cTmp.setHex(0x303d47).multiplyScalar(dim), s * 0.85)
     u.uSunCol.value.setHex(this.base.sun)
     this.fog.copy(u.uHorizon.value)
   }

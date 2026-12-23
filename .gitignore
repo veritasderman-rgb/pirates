@@ -10,3 +10,4 @@ dist/
 .video-tmp/
 .audio-tmp/
 .intro-tmp/
+__pycache__/
