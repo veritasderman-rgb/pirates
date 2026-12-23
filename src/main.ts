@@ -191,7 +191,7 @@ function firstSentence(t: string): string {
  * scripts/shots.mjs); chybí-li, zůstane vidět obrázek.
  */
 const MISSION_SCENES: Record<string, string> = {
-  mission00: 'ship-sloop-albion.png',
+  mission00: 'ship-sloop-albion.webp',
   mission01: 'scene-merchantman-mist.jpg',
   mission02: 'scene-convoy-defence.jpg',
   mission03: 'scene-gundeck-broadside.jpg',
@@ -654,7 +654,7 @@ function shipCardHtml(sc: Scenario): string {
       : !isDamaged(cond!) ? t('Your own ship. Damage carries over to the next mission.')
       : tp('Your own ship, unrepaired — hull at {p} %.', { p: Math.round(cond!.hull * 100) })
     return `<button class="ship-card ${sailingOwn === mine ? 'on' : ''}" data-own="${mine ? '1' : '0'}">`
-      + `<img src="img/ship-${esc(cls)}.png" alt="" onerror="this.remove()">`
+      + `<img src="img/ship-${esc(cls)}.webp" alt="" onerror="this.remove()">`
       + `<span><b>${esc(t(def?.name ?? cls))}</b>`
       + `<small>${tp('{n}/side · hull {h}', { n: def?.gunsPerBroadside ?? '?', h: def?.hullPoints ?? '?' })}</small>`
       + `<small>${esc(note)}</small></span></button>`

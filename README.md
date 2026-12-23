@@ -147,6 +147,6 @@ přegenerování vynutí `--force`. Video navíc potřebuje **ffmpeg** (`$FFMPEG
 `node_modules/ffmpeg-static`, nebo `ffmpeg` v PATH).
 
 Grafika ani hudba nejsou pro běh nutné. Jakmile vyrenderuješ **portréty**
-(`public/img/<mluvčí>.png`) nebo **hudbu** (`public/audio/music-<stav>.mp3`)
+(`public/img/<mluvčí>.webp`) nebo **hudbu** (`public/audio/music-<stav>.mp3`)
 podle promptů výše a vložíš je do `public/`, hra je **sama načte** — portréty
 naskočí v logu komunikace, hudba se rozezní adaptivně. Nic v kódu se neupravuje.

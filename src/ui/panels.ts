@@ -109,7 +109,7 @@ export class Panels {
     const gunsR = Math.round(gpb * ss.gunsStbd)
     put(this.left,
       `<div class="panel"><h3>${esc(sh.name)}</h3>`
-      + `<img class="ship-img" src="img/ship-${esc(sh.classId)}.png" alt="" onerror="this.style.display='none'">`
+      + `<img class="ship-img" src="img/ship-${esc(sh.classId)}.webp" alt="" onerror="this.style.display='none'">`
       + `<div class="row"><span>${esc(t(def?.name ?? sh.classId))}</span></div>`
       + `<div class="row"><span>${t('hull')}</span>${bar(sh.hull / hp, '#4fd0e0')}</div>`
       + `<div class="row"><span>${t('morale')}</span>${bar(sh.morale, '#d8c24f')}</div>`
@@ -173,7 +173,7 @@ export class Panels {
       const cls = known ? esc(t(def?.name ?? shownClass)) : t('unknown class')
       const nearSurr = liveId && !tgt.surrendered && !tgt.boarded && tgt.morale < 0.35 && tgt.side !== 'player'
       tHtml = `<div class="row"><b>${esc(tgt.name)}</b> ${tgt.boarded ? '⚓' : tgt.surrendered ? '⚑' : ''}</div>`
-        + (known ? `<img class="ship-img" src="img/ship-${esc(shownClass)}.png" alt="" onerror="this.style.display='none'">` : '')
+        + (known ? `<img class="ship-img" src="img/ship-${esc(shownClass)}.webp" alt="" onerror="this.style.display='none'">` : '')
         + `<div class="row"><span>${cls}</span></div>`
         + `<div class="row"><span>${t('hull')}</span>${bar(tgt.hull / hp, '#e0603a')}</div>`
         + (liveId ? `<div class="row"><span>${t('morale')}</span>${bar(tgt.morale, '#d8c24f')}</div>` : '')
@@ -281,7 +281,7 @@ export class Panels {
       if (e.kind === 'ballMiss' || (!e.text && e.kind !== 'gunFire')) continue
       if (!e.text) continue
       const portrait = e.speaker
-        ? `<img class="portrait" src="img/${e.speaker}.png" alt="" onerror="this.style.display='none'">`
+        ? `<img class="portrait" src="img/${e.speaker}.webp" alt="" onerror="this.style.display='none'">`
         : ''
       const sp = e.speaker ? `<b class="sp-${e.speaker}">${speakerName(e.speaker)}:</b> ` : ''
       const div = document.createElement('div')
