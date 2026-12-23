@@ -23,4 +23,6 @@ export interface Renderer {
   orbit?(yaw: number, pitch: number): void
   /** jen 3D: přepne pohled shora (sever nahoře) a zpět */
   toggleTop?(): void
+  /** jen 3D: zavolá cb, až doběhne filmový záběr (hned, když žádný neběží) */
+  afterShot?(cb: () => void): void
 }

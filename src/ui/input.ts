@@ -43,6 +43,9 @@ export class UIController {
         ?? state.ships.find(s => s.side === 'player' && !s.destroyed && !s.surrendered)
       if (cmd) { this.selectedId = cmd.id; this.plot.follow(cmd.id) }
     }
+    // simulace při důležité události sama zpomalí; pohled to musí vědět dřív,
+    // než ji zpracuje, jinak by filmový záběr kvůli staré rychlosti odmítl
+    if (compression > 0 && compression < this.plot.compression) this.plot.compression = compression
     this.plot.setState(state)
     this.plot.selectedId = this.selectedId
     this.plot.targetId = this.targetId

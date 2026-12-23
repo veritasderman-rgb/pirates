@@ -57,7 +57,7 @@ export class Ocean {
   private wakeGeo = new THREE.BufferGeometry()
   private wakePos: Float32Array
   private wakeDat: Float32Array
-  private rings: { x: number; z: number; t: number; r: number }[] = []
+  private rings: { x: number; z: number; t: number; r: number; fill: number }[] = []
   private ringGeo = new THREE.BufferGeometry()
   private static MAX_SHIPS = 16
   private static MAX_RINGS = 96
@@ -79,7 +79,7 @@ export class Ocean {
       uFogCol: { value: new THREE.Color() }, uFogFar: { value: 6500 },
       uWindXZ: { value: new THREE.Vector2(1, 0) },
       uOwn: { value: new THREE.Vector4() }, uOwnDir: { value: new THREE.Vector4() },
-      uTgt: { value: new THREE.Vector4() },
+      uTgt: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4() },
     }])
     // sdílené objekty až po merge (merge uniformy klonuje)
     this.u.uNoise = { value: noise }
@@ -135,7 +135,7 @@ export class Ocean {
         uniform float uTime, uSwell, uGust, uFogFar;
         uniform sampler2D uNoise, uFoam, uShallow;
         uniform vec3 uFoamBox, uFogCol; uniform vec4 uShallowBox;
-        uniform vec2 uWindXZ; uniform vec4 uOwn, uOwnDir, uTgt;
+        uniform vec2 uWindXZ; uniform vec4 uOwn, uOwnDir, uTgt, uGlow;
         varying vec2 vP; varying vec3 vW;
         #ifdef LOW
         varying vec4 vSl;
@@ -207,6 +207,12 @@ export class Ocean {
           foam = max(foam, smoothstep(0.70, 1.0, streak) * smoothstep(0.52, 0.80, cells) * smoothstep(0.46, 0.66, n3.r) * uGust * uGust * 0.55 / (1.0 + dist * 0.003));
           #endif
           col = mix(col, (vec3(0.80, 0.87, 0.88) * light + uSunCol * 0.06) * mix(1.0, 0.75, uStorm), foam * 0.86);
+
+          // požár na palubě se leskne na vodě
+          if (uGlow.w > 0.01) {
+            vec2 d = vP - uGlow.xy; float g = uGlow.w * exp(-dot(d, d) / (uGlow.z * uGlow.z));
+            col += vec3(1.0, 0.32, 0.06) * g * (0.02 + 0.22 * foam + 0.18 * smoothstep(0.50, 0.85, cells));
+          }
 
           // taktika na hladině
           if (uOwn.w > 0.0) {
@@ -294,6 +300,7 @@ export class Ocean {
       uniforms: { uPx: { value: 1 } },
       vertexShader: 'attribute vec2 aR; uniform float uPx; varying float vA; void main(){ vA=aR.y; gl_PointSize=aR.x*2.0*uPx; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }',
       fragmentShader: `varying float vA; void main(){ float r=length(gl_PointCoord-0.5)*2.0;
+        if (vA > 1.5) { float a=vA-2.0; gl_FragColor=vec4((1.0-smoothstep(0.0,1.0,r))*0.85*(1.0-a)*smoothstep(0.0,0.12,a),0.0,0.0,1.0); return; }
         float k=smoothstep(0.55,0.8,r)*(1.0-smoothstep(0.85,1.0,r))+(1.0-smoothstep(0.0,0.6,r))*0.8*(1.0-vA);
         gl_FragColor=vec4(k*(1.0-vA),0.0,0.0,1.0); }`,
     }))
@@ -320,8 +327,9 @@ export class Ocean {
     return y * this.calm(x, z)
   }
 
-  ring(x: number, z: number, r: number): void {
-    this.rings.push({ x, z, r, t: this.time })
+  /** kruh po dopadu; fill = plná zpěněná skvrna (loď jdoucí ke dnu) */
+  ring(x: number, z: number, r: number, fill = false): void {
+    this.rings.push({ x, z, r, t: this.time, fill: fill ? 2 : 0 })
     if (this.rings.length > Ocean.MAX_RINGS) this.rings.shift()
   }
 
@@ -338,6 +346,9 @@ export class Ocean {
     }
   }
   dropTrail(id: number): void { this.trails.delete(id) }
+
+  /** odlesk požáru: střed, dosah (m), síla 0..1 */
+  setGlow(x: number, z: number, r: number, power: number): void { (this.u.uGlow.value as THREE.Vector4).set(x, z, r, power) }
 
   setTactics(t: Tactics): void {
     const o = this.u.uOwn.value as THREE.Vector4, od = this.u.uOwnDir.value as THREE.Vector4, g = this.u.uTgt.value as THREE.Vector4
@@ -402,7 +413,7 @@ export class Ocean {
     const rp = this.ringGeo.attributes.position as THREE.BufferAttribute, rd = this.ringGeo.attributes.aR as THREE.BufferAttribute
     this.rings.forEach((r, i) => {
       const a = (time - r.t) / 5
-      rp.setXYZ(i, r.x, 0, r.z); rd.setXY(i, r.r * (0.4 + Math.sqrt(a) * 1.5), a)
+      rp.setXYZ(i, r.x, 0, r.z); rd.setXY(i, r.r * (0.4 + Math.sqrt(a) * 1.5), a + r.fill)
     })
     rp.needsUpdate = true; rd.needsUpdate = true
     this.ringGeo.setDrawRange(0, this.rings.length)

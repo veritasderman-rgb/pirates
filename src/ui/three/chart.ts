@@ -110,10 +110,13 @@ export class Chart {
   update(st: SimState, o: {
     selected: number | null; target: number | null; camera: THREE.PerspectiveCamera; yaw: number; dist: number
     now: number; height: (x: number, z: number) => number; at: (id: number) => THREE.Vector3 | null; w: number; h: number
+    /** filmový záběr: kresba na vodě zmizí, jména a růžice zůstanou */
+    quiet?: boolean
   }): void {
     const own = st.ships.find(s => s.id === o.selected && s.side === 'player' && !s.destroyed && !s.surrendered)
-    this.course(st, own, o)
+    this.course(st, o.quiet ? undefined : own, o)
     this.forts(st, o.target)
+    for (const r of this.rings.values()) r.visible = !o.quiet
     this.names(st, o)
     this.compass(st, own, o.yaw)
   }

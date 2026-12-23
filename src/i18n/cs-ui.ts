@@ -243,6 +243,7 @@ export const CS_UI: Record<string, string> = {
   'The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.':
     'Na každý rozkaz ti loď půjčí admiralita; vlastní ji nahradí, když je aspoň stejně silná.',
   'View from above': 'Pohled shora',
+  'Cinematic shots when a ship is taken or sinks (any tap skips them)': 'Filmové záběry při obsazení a potopení lodi (ťuknutí je přeskočí)',
   '3D: drag with the <b>right button</b> = turn and tilt the camera · <b>🗺</b> = view from above.':
     '3D: tažení <b>pravým tlačítkem</b> = otáčení a sklon kamery · <b>🗺</b> = pohled shora.',
   'Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = turn and tilt the camera</b> · <b>two fingers = zoom, twist and pan</b> · <b>double-tap = centre</b> · <b>🗺 = view from above</b>.':

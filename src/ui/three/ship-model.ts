@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { ShipState, Side, Wind } from '../../sim/types'
 import { angleDiff } from '../../sim/vec'
 import { offWindAngle, sailEfficiency } from '../../sim/sail'
+import { damageMaterial, hullUniforms, SEATS, type HullUniforms } from './damage'
 
 /** Model třídy: soubor v public/models a délka a šířka trupu na vodorysce (m, model je v metrech). */
 interface ModelDef { file: string; len: number; beam: number }
@@ -71,9 +72,11 @@ const LIVERY: Record<Faction, Livery> = {
   kupec: { hull: 0x74512f, band: 0xa98a5c, wale: 0x2f2318, sail: 0xd9c39a, gold: 0x9c7b3e, pennant: 0x3c6b5b, sailKind: 0, worn: false },
 }
 
-const flagTex: Partial<Record<Faction, THREE.Texture>> = {}
+/** Co visí na zádi: vlajka strany, nebo bílá, když se loď vzdala. */
+export type Colours = Faction | 'bila'
+const flagTex: Partial<Record<Colours, THREE.Texture>> = {}
 /** Smyšlené vlajky: Albion modrobílá s hvězdou, Castilla rudozlatá s korunou, piráti lebka, kupci zelený pruh. */
-function flag(side: Faction): THREE.Texture {
+function flag(side: Colours): THREE.Texture {
   if (flagTex[side]) return flagTex[side]!
   const c = document.createElement('canvas'); c.width = 128; c.height = 80
   const x = c.getContext('2d')!
@@ -82,7 +85,12 @@ function flag(side: Faction): THREE.Texture {
     for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, q = i % 2 ? r * 0.42 : r; x.lineTo(cx + Math.sin(a) * q, cy - Math.cos(a) * q) }
     x.closePath(); x.fill()
   }
-  if (side === 'albion') {
+  if (side === 'bila') {
+    // prostěradlo z kapitánské kajuty: nažloutlé, se záhyby
+    x.fillStyle = '#f6f3ea'; x.fillRect(0, 0, 128, 80)
+    x.fillStyle = 'rgba(120,112,92,.16)'
+    for (const px of [18, 47, 83, 108]) x.fillRect(px, 0, 5, 80)
+  } else if (side === 'albion') {
     x.fillStyle = '#f1ece0'; x.fillRect(0, 0, 128, 80)
     x.fillStyle = '#1d3f7a'; x.fillRect(0, 0, 128, 26); x.fillRect(0, 54, 128, 26)
     x.fillStyle = '#d9a93a'; star(34, 40, 19)
@@ -166,7 +174,7 @@ function sailMaterial(src: THREE.MeshStandardMaterial, u: SailUniforms, noise: T
         float open = tier < 0.5 ? uSet.x : (tier < 1.5 ? uSet.y : uSet.z);
         if (cuv.y > open + 0.001) discard;
         float n = texture2D(uNoise, vS * 5.0 + cell * 0.13).r;
-        float hole = n - mix(1.05, 0.54, uTorn);
+        float hole = n - (uTorn < 0.02 ? 1.05 : mix(0.84, 0.51, pow(uTorn, 0.75)));
         if (hole > 0.0) discard;
         diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.0, 0.05, -hole));
         ${lv.sailKind === 1 ? `{                              // rudá koruna na košové (řada 1) předního a hlavního stěžně
@@ -259,6 +267,10 @@ interface Rig {
   oars: THREE.Object3D[]
   masts: { node: THREE.Object3D; stump: THREE.Object3D }[]
   flags: THREE.Object3D[]
+  /** plátno vlajky na zádi (kvůli výměně) */
+  cloth: THREE.MeshStandardMaterial | null
+  /** jen pevnost: zdi, které se sesypou */
+  walls: THREE.Object3D[]
 }
 
 const smooth = (a: number, b: number, v: number): number => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -281,12 +293,21 @@ export class ShipModel {
   /** průběh pádu stěžně podle pořadí od přídě: 0 stojí, 1 je přes palubu */
   private fallen: number[] = []
   private fallSide = 1
+  /** místa na palubě, kde může hořet, od přídě k zádi */
+  readonly seats: THREE.Vector3[] = []
+  private hull: HullUniforms
+  private shown: Colours
+  /** výměna vlajky: 1 vlaje, 0 je dole */
+  private hoist = 1
+  private ruin = 0
   private side: Faction
   private len: number
 
   constructor(sh: ShipState, noise: THREE.Texture, private lodDist: number, classId = sh.classId) {
     this.side = faction(sh.side, classId)
     this.len = MODELS[classId].len
+    this.shown = this.side
+    this.hull = hullUniforms(noise)
     this.u = {
       uTime: { value: 0 }, uFlap: { value: 0 }, uSet: { value: new THREE.Vector3(1, 1, 1) },
       uTorn: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
@@ -308,11 +329,13 @@ export class ShipModel {
       const at = root.getObjectByName(hook), o = orn.getObjectByName(`${kind}_${this.side}`)
       if (at && o) at.add(o.clone(true))
     }
+    const walls: THREE.Object3D[] = [], fort = this.len > 100
     root.traverse(o => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
+      const inHull = o.name === 'trup' || o.parent?.name === 'trup'
       const old = m.material as THREE.MeshStandardMaterial
-      const key = old.name + (old.name === 'latka' ? o.name : old.name === 'platno' && m.morphTargetInfluences ? 'dme' : '')
+      const key = old.name + (old.name === 'latka' ? o.name : old.name === 'platno' && m.morphTargetInfluences ? 'dme' : '') + (inHull ? '#' : '')
       let mat = mats.get(key)
       if (!mat) {
         if (old.name === 'platno') {
@@ -330,10 +353,14 @@ export class ShipModel {
           if (livery.worn && /^trup_/.test(old.name)) wornMaterial(c)
           if (old.name === 'zlato') { c.color.setHex(livery.gold); c.metalness = livery.worn ? 0.3 : 0.55; c.roughness = livery.worn ? 0.6 : 0.38 }
           if (old.name === 'sklo') { c.emissive.setHex(0xffb35c); c.emissiveIntensity = 0.55; c.roughness = 0.2 }
+          // díry a ohoření jen na trupu; skála pod pevností zůstane celá
+          if (inHull && !/^(lano|skala|trava|kov)$/.test(old.name)) damageMaterial(c, this.hull, fort)
           mat = c
         }
         mats.set(key, mat)
       }
+      if (fort && inHull && !/^(skala|trava)$/.test(old.name)) walls.push(m)
+      if (inHull && !this.seats.length && /^(paluba|dlazba)$/.test(old.name)) this.findSeats(m, fort)
       m.material = mat
       m.castShadow = old.name !== 'lano'
       m.receiveShadow = true
@@ -366,8 +393,10 @@ export class ShipModel {
       root.add(stump)
       return { node, stump }
     })
+    const cloth = root.getObjectByName('vlajka') as THREE.Mesh | undefined
     this.group.add(root)
     return {
+      walls, cloth: (cloth?.material as THREE.MeshStandardMaterial | undefined) ?? null,
       root, yards: list(['rahna_1', 'rahna_2', 'rahna_3']), masts,
       square: ['plachty_1', 'plachty_2', 'plachty_3'].flatMap(meshes),
       fore: ['kosatky', 'vratiplachta', 'latina_1', 'latina_2', 'latina_3'].flatMap(meshes),
@@ -379,8 +408,48 @@ export class ShipModel {
     }
   }
 
+  /** Ohniska požáru: vrcholy paluby nejblíž ose lodi, ve třech místech podél trupu. */
+  private findSeats(deck: THREE.Mesh, fort: boolean): void {
+    const p = deck.geometry.attributes.position, v = new THREE.Vector3()
+    for (const f of [0.06, -0.24, 0.3].slice(0, SEATS)) {
+      let best = Infinity
+      const at = new THREE.Vector3()
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p as THREE.BufferAttribute, i)
+        // z více palub nad sebou ta nejvyšší
+        const d = Math.abs(v.x - f * this.len * (fort ? 0.5 : 1)) + Math.abs(v.z) * 0.6 - v.y * 1.5
+        if (d < best) { best = d; at.copy(v) }
+      }
+      at.z *= 0.4
+      this.seats.push(at)
+    }
+    this.seats.forEach((s, i) => this.hull.uSeat.value[i].copy(s))
+  }
+
+  /** rozbití levoboku a pravoboku a síla požáru (0..1) */
+  hurt(port: number, stbd: number, fire: number, time: number): void { this.hull.uDmg.value.set(port, stbd, fire, time % 1000) }
+
+  /** pevnost se sype: 0 stojí, 1 rozvaliny */
+  crumble(k: number): void {
+    this.ruin = k
+    for (const r of [this.detail, this.lod]) if (r) {
+      r.walls.forEach((w, i) => { w.scale.y = 1 - (0.68 + (i % 4) * 0.05) * k; w.position.y = 11 * (1 - w.scale.y); w.rotation.z = Math.sin(i * 2.4) * 0.05 * k; w.rotation.x = Math.cos(i * 1.7) * 0.05 * k })
+    }
+    this.hull.uDmg.value.set(Math.max(this.hull.uDmg.value.x, k), Math.max(this.hull.uDmg.value.y, k), this.hull.uDmg.value.z, this.hull.uDmg.value.w)
+  }
+
+  /** Stará vlajka jde dolů, nová nahoru; plamenec nese jen loď, která ještě bojuje. */
+  private updateFlag(sh: ShipState, rig: Rig, want: Colours, dt: number, first: boolean): void {
+    if (first) { this.shown = want; this.hoist = 1 }
+    if (this.shown !== want) { this.hoist = Math.max(0, this.hoist - dt / 1.4); if (this.hoist === 0) this.shown = want } else this.hoist = Math.min(1, this.hoist + dt / 1.8)
+    if (rig.cloth && rig.cloth.map !== flag(this.shown)) rig.cloth.map = flag(this.shown)
+    for (const f of rig.flags) {
+      if (f.name === 'vlajka') { f.scale.setScalar(Math.max(0.01, this.hoist)); f.visible = this.hoist > 0.02 && this.ruin < 0.15 } else f.visible = !sh.surrendered && !sh.boarded
+    }
+  }
+
   /** wind = místní vítr u lodi; camDist volí detailní, nebo zjednodušený model */
-  update(sh: ShipState, wind: Wind, time: number, dt: number, camDist: number, sun: THREE.Vector3, sunCol: THREE.Color): void {
+  update(sh: ShipState, wind: Wind, time: number, dt: number, camDist: number, sun: THREE.Vector3, sunCol: THREE.Color, colours: Colours = this.side): void {
     const near = camDist < this.lodDist
     const rig = near ? this.detail ?? this.lod : this.lod ?? this.detail
     if (!rig) return
@@ -400,6 +469,7 @@ export class ShipModel {
     this.belly += (bellyWant - this.belly) * k(1.6)
     this.set += (setWant - this.set) * k(0.8)
     this.flap += (luff * (0.35 + 0.65 * Math.min(1, wind.speed / 8)) - this.flap) * k(2)
+    this.updateFlag(sh, rig, colours, dt, this.first)
     this.first = false
 
     const s = this.set
@@ -447,6 +517,8 @@ export class ShipModel {
       const { node, stump } = rig.masts[i]
       node.visible = f < 1
       stump.visible = f > 0
+      // vlajka na padlém stěžni (Corona) se vztyčí znovu na zádi
+      if (f >= 1) for (const g of rig.flags) if (g.name === 'vlajka' && g.parent === node) { rig.root.add(g); g.position.set(-this.len * 0.53, this.len * 0.42, 0) }
       // zrychluje jako kácený strom, na závětrnou stranu a trochu k zádi
       node.rotation.x = this.fallSide * f * f * 1.85
       node.rotation.z = f * f * 0.25
