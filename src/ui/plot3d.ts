@@ -41,7 +41,7 @@ function pickQuality(): Quality {
 /** Loď ve scéně: model z Blenderu, nebo zástupná geometrie. */
 interface Actor {
   group: THREE.Group; model: ShipModel | null; stand: THREE.Group | null
-  side: string; len: number; beam: number
+  side: string; classId: string; len: number; beam: number
   pitch: number; roll: number; y: number
   /** zákmit trupu po vlastní salvě (rad, rad/s) */
   kick: number; kickV: number
@@ -693,7 +693,7 @@ export class Plot3D implements Renderer {
     this.scene.add(group)
     const L = Math.max(9, hitRadius(sh) * 1.7)
     const k = modelScale(sh.classId)
-    return { group, model, stand, side: sh.side, len: model ? MODEL_LEN * k : L, beam: model ? MODEL_BEAM * k : L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
+    return { group, model, stand, side: sh.side, classId: sh.classId, len: model ? MODEL_LEN * k : L, beam: model ? MODEL_BEAM * k : L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
   }
 
   private syncShips(st: SimState, t: number, dt: number): void {
@@ -704,8 +704,9 @@ export class Plot3D implements Renderer {
       if (sh.side !== 'player' && !con) continue          // neviditelné nepřátele nekreslíme
       seen.add(sh.id)
       let a = this.actors.get(sh.id)
-      // odhalená Q-loď změní stranu, a tím i barvy a vlajku
-      if (a && a.side !== sh.side) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
+      // odhalená Q-loď změní stranu (barvy, vlajku); jiná loď zvolená v briefingu má
+      // stejné id, ale jiný trup — obojí se staví znovu
+      if (a && (a.side !== sh.side || a.classId !== sh.classId)) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
       if (!a) { a = this.newActor(sh); this.actors.set(sh.id, a) }
       if (a.stand && a.model?.ready) { a.group.remove(a.stand); a.stand = null }
       const p = con?.memory ? con.pos : this.rpos(sh)
