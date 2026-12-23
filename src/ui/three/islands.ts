@@ -456,7 +456,7 @@ export class Islands {
       return list
     }
     const area = clamp(t.r / 640, 0.4, 1.3)
-    const bushes = spots(Math.round(s.bush * area * (this.fine ? 620 : 190)), 20, 24, (_h, _d, x, y) => noise2(x / 120, y / 120, S + 9) > 0.60 - s.bush * 0.30)
+    const bushes = spots(Math.round(s.bush * area * (this.fine ? 480 : 190)), 20, 24, (_h, _d, x, y) => noise2(x / 120, y / 120, S + 9) > 0.60 - s.bush * 0.30)
     for (const b of [1, 2]) {
       const list = bushes.filter((_, i) => i % 2 === b - 1), geos = this.fine ? [`dzungle_${b}`, `dzungle_${b}_lod`] : [`dzungle_${b}_lod`]
       if (!list.length) continue
@@ -473,7 +473,7 @@ export class Islands {
         })
         im.computeBoundingSphere(); im.receiveShadow = true; im.castShadow = this.fine && n === 0
         g.add(im)
-        const swap = t.r + 900
+        const swap = t.r + 420
         if (this.fine) this.near.push(n ? { o: im, x: t.cx, z: -t.cy, from: swap, to: 1e9 } : { o: im, x: t.cx, z: -t.cy, from: 0, to: swap })
       })
     }
