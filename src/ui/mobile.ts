@@ -383,39 +383,64 @@ export class MobileHud implements Hud {
 }
 
 /**
- * Dotyková gesta na plátně: sevření dvěma prsty = zoom. Jednoprsté tažení (pan)
- * i tap/dvojklep (výběr/kurz/vycentrování) řeší pointer-event vrstva plotu a
- * controlleru — sem patří jen multitouch pinch, který přes pointer eventy jde
- * špatně. Plot posouvá jen jedním ukazatelem, takže pinch mu pan nerozhází.
+ * Dotyková gesta dvěma prsty: sevření = zoom, a ve 3D navíc zkroucení = otočení
+ * kamery a společný tah = posun. Jednoprsté tažení (2D posun, 3D otáčení)
+ * i tap/dvojklep řeší pointer-event vrstva plotu a controlleru.
  */
 export class TouchInput {
   private pinchD = 0
+  private angle = 0
+  private mid = { x: 0, y: 0 }
+  /** posun a otočení naskočí až po zřetelném pohybu, jinak by zoom utrhl kameru od lodi */
+  private pan = false
+  private twist = 0
 
   constructor(private canvas: HTMLCanvasElement, private plot: Renderer) {
     canvas.style.touchAction = 'none'
     canvas.addEventListener('touchstart', e => this.onStart(e), { passive: false })
     canvas.addEventListener('touchmove', e => this.onMove(e), { passive: false })
     canvas.addEventListener('touchend', e => this.onEnd(e), { passive: false })
+    canvas.addEventListener('touchcancel', e => this.onEnd(e), { passive: false })
+  }
+
+  private read(e: TouchEvent): { d: number; a: number; x: number; y: number } {
+    const a = e.touches[0], b = e.touches[1]
+    return {
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      a: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX),
+      x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+    }
   }
 
   private onStart(e: TouchEvent): void {
-    if (e.touches.length >= 2) { e.preventDefault(); this.pinchD = this.spread(e) }
+    if (e.touches.length < 2) return
+    e.preventDefault()
+    const g = this.read(e)
+    this.pinchD = g.d; this.angle = g.a; this.mid = { x: g.x, y: g.y }
+    this.pan = false; this.twist = 0
   }
 
   private onMove(e: TouchEvent): void {
-    if (e.touches.length >= 2 && this.pinchD > 0) {
-      e.preventDefault()
-      const d = this.spread(e)
-      if (d > 0) { this.plot.zoomStep(d / this.pinchD); this.pinchD = d }
+    if (e.touches.length < 2 || this.pinchD <= 0) return
+    e.preventDefault()
+    const g = this.read(e)
+    if (g.d > 0) { this.plot.zoomStep(g.d / this.pinchD); this.pinchD = g.d }
+    if (!this.plot.orbit) return
+    let da = g.a - this.angle
+    if (da > Math.PI) da -= 2 * Math.PI
+    else if (da < -Math.PI) da += 2 * Math.PI
+    this.angle = g.a
+    if (Math.abs(this.twist) > 0.09) this.plot.orbit(da, 0)
+    else this.twist += da
+    const dx = g.x - this.mid.x, dy = g.y - this.mid.y
+    if (this.pan || Math.hypot(dx, dy) > 28) {
+      if (this.pan) this.plot.panByScreen(dx, dy)
+      this.pan = true
+      this.mid = { x: g.x, y: g.y }
     }
   }
 
   private onEnd(e: TouchEvent): void {
     if (e.touches.length < 2) this.pinchD = 0
-  }
-
-  private spread(e: TouchEvent): number {
-    const a = e.touches[0], b = e.touches[1]
-    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
   }
 }

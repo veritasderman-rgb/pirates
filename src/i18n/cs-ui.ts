@@ -243,5 +243,9 @@ export const CS_UI: Record<string, string> = {
     'Tvoje vlastní loď zůstává v přístavu: {s} je na tenhle rozkaz slabá. Vylepšení plují s tebou i tak.',
   'The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.':
     'Na každý rozkaz ti loď půjčí admiralita; vlastní ji nahradí, když je aspoň stejně silná.',
-  '3D: drag with the <b>right button</b> = turn and tilt the camera.': '3D: tažení <b>pravým tlačítkem</b> = otáčení a sklon kamery.',
+  'View from above': 'Pohled shora',
+  '3D: drag with the <b>right button</b> = turn and tilt the camera · <b>🗺</b> = view from above.':
+    '3D: tažení <b>pravým tlačítkem</b> = otáčení a sklon kamery · <b>🗺</b> = pohled shora.',
+  'Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = turn and tilt the camera</b> · <b>two fingers = zoom, twist and pan</b> · <b>double-tap = centre</b> · <b>🗺 = view from above</b>.':
+    'Ovládání: ťukni na svou loď = výběr · ťukni na cíl = zaměřit · ťukni na vodu = kurz · <b>tažení = otáčení a sklon kamery</b> · <b>dva prsty = zoom, natočení a posun</b> · <b>dvojklep = vycentrovat</b> · <b>🗺 = pohled shora</b>.',
 }

@@ -236,7 +236,8 @@ export class Ocean {
             }
           }
 
-          float fog = 1.0 - exp(-pow(dist / uFogFar, 2.0) * 2.2);
+          // opar leží u hladiny: pohled shora skrz něj nejde, jen pohled do dálky
+          float fog = 1.0 - exp(-pow(max(0.0, dist - cameraPosition.y) / uFogFar, 2.0) * 2.2);
           col = mix(col, uFogCol, fog);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
