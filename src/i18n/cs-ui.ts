@@ -242,4 +242,5 @@ export const CS_UI: Record<string, string> = {
     'Tvoje vlastní loď zůstává v přístavu: {s} je na tenhle rozkaz slabá. Vylepšení plují s tebou i tak.',
   'The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.':
     'Na každý rozkaz ti loď půjčí admiralita; vlastní ji nahradí, když je aspoň stejně silná.',
+  '3D: drag with the <b>right button</b> = turn and tilt the camera.': '3D: tažení <b>pravým tlačítkem</b> = otáčení a sklon kamery.',
 }

@@ -330,7 +330,7 @@ export function applyHit(state: SimState, ship: ShipState, ball: Ball, from: Vec
 
   // vizuální zásah (kouř/tříska na plotu) — text nese samostatná hláška níže
   state.events.push({
-    t: state.t, kind: 'ballHit', shipId: ship.id, side: ball.side, pos: { ...ship.pos }, text: '',
+    t: state.t, kind: 'ballHit', shipId: ship.id, side: ball.side, pos: { ...ship.pos }, dir: incoming, text: '',
   })
 
   // raking = a deliberate devastating manoeuvre → loud callout credited to the firer

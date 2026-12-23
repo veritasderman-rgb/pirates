@@ -636,6 +636,7 @@ function showBriefing(sc: Scenario): void {
     + (touch
       ? `<div class="hint">${t('Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = pan</b> · <b>pinch = zoom</b> · <b>double-tap = centre</b> · the buttons around the edges handle sails, oars, fire and shot type.')}</div>`
       : `<div class="hint">${t('Controls: click your own ship = select · click a target = lock on · click water = set course · <b>drag = pan the map</b> · wheel = zoom · <b>buttons at right (arrows/＋/－/◎) = pan, zoom and centre on ship</b> · space = pause · W sails · E oars · Q/R broadside · A auto · 1/2/3 shot type')}</div>`)
+    + (use3d && !touch ? `<div class="hint">${t('3D: drag with the <b>right button</b> = turn and tilt the camera.')}</div>` : '')
     + `<button id="btn-start">${t('SET SAIL')}</button>`)
   wireBriefMedia(el)
   el.querySelector('#ship-pick')?.addEventListener('click', e => {

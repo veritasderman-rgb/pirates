@@ -73,6 +73,9 @@ postavy, popis všech typů lodí a herní mechanika tak, jak ji hráč zažív�
 (menu/plavba/napětí/boj/výhra/porážka), **vlastní bitevní hudba ke každé misi**
 a ambient racků, s jednotnou hudební identitou.
 
+🧊 **[3D pohled](docs/GRAFIKA_3D.md)** — moře, modely z Blenderu, plachty podle větru
+  a jak dělat kontrolní snímky.
+
 🎬 **[Video — úvodní film a briefingy](docs/VIDEO.md)** — úvodní film
 s komentářem vypravěče a rozpohybované smyčky pod briefingy misí (Veo 3.1).
 
