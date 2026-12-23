@@ -39,6 +39,21 @@ describe('plynulý pohled na simulaci', () => {
     })
   }
 
+  it('přepnutí rychlosti ani pauza loď neposkočí', () => {
+    const v = new SimView()
+    let sim = 0, acc = 0, x = NaN, n = 0
+    for (let i = 0; i < 900; i++) {
+      const now = i * 16.667, comp = i < 200 ? 1 : i < 400 ? 8 : i < 500 ? 0 : i < 700 ? 4 : 1
+      while (n * 50 <= now) { acc += (comp * 0.05) / SIM_DT; const k = Math.floor(acc); acc -= k; sim += k * SIM_DT; v.push(stav(sim), comp, n * 50); n++ }
+      const p = v.at(comp, now)!.ships[0].pos.x
+      if (i > 60) {
+        expect(p - x).toBeGreaterThanOrEqual(-1e-6)
+        expect(p - x).toBeLessThan(V * Math.max(comp, 0.01) / 60 * 2.5)
+      }
+      x = p
+    }
+  })
+
   it('při pauze stojí', () => {
     const v = new SimView()
     v.push(stav(0), 1, 0); v.push(stav(SIM_DT), 1, 250); v.at(1, 260)

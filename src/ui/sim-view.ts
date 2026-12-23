@@ -25,6 +25,8 @@ export class SimView {
   /** čas simulace, který teď ukazují hodiny obrazu */
   private clock = 0
   private last = 0
+  /** o kolik je obraz za hodinami (s simulace); s rychlostí času se mění jen pozvolna */
+  private lag = 0
 
   /** nový snapshot z workeru */
   push(state: SimState, compression: number, now: number): void {
@@ -35,6 +37,7 @@ export class SimView {
       this.frames = [frameOf(state)]
       this.clock = state.t
       this.last = now
+      this.lag = SIM_DT + compression * JITTER
       return
     }
     if (state.t === known.t) return
@@ -47,7 +50,11 @@ export class SimView {
   }
 
   private advance(compression: number, now: number): void {
-    this.clock += Math.min(0.5, Math.max(0, (now - this.last) / 1000)) * compression
+    const step = Math.min(0.5, Math.max(0, (now - this.last) / 1000)) * compression
+    this.clock += step
+    // přepnutí rychlosti nesmí loď vrátit ani hodit dopředu: zpoždění se dorovná za jízdy
+    const want = SIM_DT + compression * JITTER - this.lag
+    this.lag += Math.max(-step * 0.5, Math.min(step * 0.5, want))
     this.last = now
     // když worker nestíhá, obraz počká místo toho, aby lodě uplavaly
     const newest = this.frames[this.frames.length - 1]
@@ -59,7 +66,7 @@ export class SimView {
     const st = this.raw
     if (!st) return null
     this.advance(compression, now)
-    const f = this.frames, t = this.clock - SIM_DT - compression * JITTER
+    const f = this.frames, t = this.clock - this.lag
     let i = f.length - 1
     while (i > 0 && f[i - 1].t >= t) i--
     const b = f[i], a = f[Math.max(0, i - 1)]
