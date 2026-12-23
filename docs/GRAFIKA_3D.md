@@ -86,3 +86,11 @@ Barvy jsou v `LIVERY`; `tools/blender/nahled.py` má jejich kopii pro rendery.
 ## Mapa ve scéně (`src/ui/three/chart.ts`)
 
 Kurz vybrané lodi je skutečná předpověď dráhy z fyziky (`predictPath`), ne rovná čára, takže ukáže i obrat a křižování. Praporek stojí v posledním bodě kurzu. Dál kreslí dostřel poznaných pevností, jména lodí a větrnou růžici, která se točí s kamerou (nahoře je směr pohledu).
+
+## Ostrovy a světlo misí
+
+- `src/ui/three/islands.ts`: terén z obrysu ostrova v misi. Pevnina je vidět přesně tam, kde do ní loď v simulaci narazí (břeh se smí vlnit nejvýš 15 m ven). Co na ostrově stojí, určuje `PLANS` podle `id` ostrova; nový ostrov tam musí mít záznam, hlídá to test.
+- Domy, kostel, molo, jeřáb, maják, chatrče, vraky, skály a koruny stromů: `tools/blender/ostrov.py` → `ostrov.glb`. Stavby jednoho ostrova se slepí do jedné sítě, porost jsou instance se dvěma stupni podrobnosti.
+- Palmy: `tools/blender/palmy.py` → `palmy.glb` ze Sketchfabu, YadroGames (Erroratten), CC BY 4.0. Autor je uvedený na mapě kampaně a musí tam zůstat.
+- `LIGHTS` v `env.ts`: každá mise má vlastní denní dobu, dohlednost (`haze`), oblačnost (`gloom`) a noc (`night`).
+- Nad mělčinou se vlny srazí, jinak by v bouřce prorážely pláž. Opar lodí a ostrovů počítá týž vzorec jako voda.

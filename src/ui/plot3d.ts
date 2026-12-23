@@ -11,8 +11,8 @@ import { SHIP_CLASSES } from '../data/defs'
 import { RAKE_CONE } from '../sim/constants'
 import { angleDiff } from '../sim/vec'
 import { effectiveGuns, hitRadius } from '../sim/weapons'
-import { hashNoise } from '../sim/rng'
 import { storminess, windAt } from '../sim/wind'
+import { Islands } from './three/islands'
 import { lightFor, makeNoise, Sky, type Light } from './three/env'
 import { Ocean } from './three/ocean'
 import { Chart } from './three/chart'
@@ -51,6 +51,14 @@ interface Actor {
   warming: boolean
 }
 
+// ostrovy a lodě mizí v oparu podle téhož vzorce jako voda (near = výška kamery),
+// jinak se vzdálený ostrov vznášel nad zamlženou hladinou
+THREE.ShaderChunk.fog_fragment = /* glsl */`
+#ifdef USE_FOG
+  float fogFactor = (1.0 - exp(-pow(max(0.0, vFogDepth - fogNear) / fogFar, 2.0) * 2.2)) * 0.88;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`
+
 export class Plot3D implements Renderer {
   selectedId: number | null = null
   targetId: number | null = null
@@ -83,6 +91,7 @@ export class Plot3D implements Renderer {
   private noise = makeNoise()
   private sky: Sky | null = null
   private ocean: Ocean | null = null
+  private islands: Islands | null = null
   private fx: Particles
   private chart: Chart
   private sun = new THREE.DirectionalLight(0xffffff, 1)
@@ -154,11 +163,14 @@ export class Plot3D implements Renderer {
     const l = this.light
     this.sky = new Sky(this.noise, l)
     this.scene.add(this.sky.mesh)
-    this.ocean = new Ocean(this.sky.uniforms, this.noise, st.islands, st.windCfg.baseDir, this.q.water)
+    const forts = st.ships.filter(q => SHIP_CLASSES[q.classId]?.hullCode === 'FORT').map(q => q.pos)
+    // i kolem pevnosti na vlastní skále je mělčina a příboj
+    const skerries = forts.map((f): Island => ({ id: 'pevnost', kind: 'island', poly: Array.from({ length: 20 }, (_, i) => ({ x: f.x + Math.cos(i * 0.31416) * 74, y: f.y + Math.sin(i * 0.31416) * 74 })) }))
+    this.ocean = new Ocean(this.sky.uniforms, this.noise, [...st.islands, ...skerries], st.windCfg.baseDir, this.q.water)
     this.ocean.setWind(st.wind.speed, st.wind.dir, true)
     this.scene.add(this.ocean.mesh)
     this.renderer.toneMappingExposure = l.exposure
-    this.storm = storminess(st.wind.speed)
+    this.storm = Math.max(l.gloom ?? 0, storminess(st.wind.speed))
     this.sky.setStorm(this.storm)
     // odrazová mapa pro lodě z téže oblohy
     const pm = new THREE.PMREMGenerator(this.renderer)
@@ -166,7 +178,8 @@ export class Plot3D implements Renderer {
     this.scene.environment = pm.fromScene(env, 0.02, 1, 9000).texture
     this.scene.add(this.sky.mesh)
     pm.dispose()
-    this.buildIslands(st.islands, st.ships.filter(q => SHIP_CLASSES[q.classId]?.hullCode === 'FORT').map(q => q.pos))
+    this.islands = new Islands(st.islands, forts, this.noise, this.q.water === 'high', l.night ?? 0, o => this.renderer.compileAsync(o, this.camera, this.scene))
+    this.scene.add(this.islands.group)
   }
 
   // ---------- efekty ----------
@@ -471,96 +484,6 @@ export class Plot3D implements Renderer {
     return best
   }
 
-  // ---------- islands ----------
-  /** forts = pevnosti; kopec pod nimi se srovná, ať z něj nekouká jen maják */
-  private buildIslands(islands: Island[], forts: Vec2[]): void {
-    const near = (x: number, y: number): number => Math.min(1e9, ...forts.map(f => Math.hypot(f.x - x, f.y - y)))
-    for (const isl of islands) {
-      if (isl.poly.length < 3) continue
-      const grp = new THREE.Group()
-      // centroid + poloměr
-      let cx = 0, cy = 0
-      for (const p of isl.poly) { cx += p.x; cy += p.y }
-      cx /= isl.poly.length; cy /= isl.poly.length
-      let r = 0
-      for (const p of isl.poly) r += Math.hypot(p.x - cx, p.y - cy)
-      r /= isl.poly.length
-
-      if (isl.kind === 'reef') continue   // mělčinu kreslí voda (barva a příboj)
-
-      // pláž (o něco větší, písek)
-      const beach = new THREE.Mesh(
-        (() => { const g = new THREE.ShapeGeometry(this.islandShape(isl.poly, cx, cy, 1.1)); g.rotateX(-Math.PI / 2); return g })(),
-        new THREE.MeshStandardMaterial({ color: 0xb9a678, roughness: 1 }))
-      beach.position.y = 0.3; grp.add(beach)
-      // travnatý podklad
-      const grass = new THREE.Mesh(
-        (() => { const g = new THREE.ShapeGeometry(this.islandShape(isl.poly)); g.rotateX(-Math.PI / 2); return g })(),
-        new THREE.MeshStandardMaterial({ color: 0x46583a, roughness: 1 }))
-      grass.position.y = 0.6; grp.add(grass)
-      // hřbet: kopule rozrušená šumem, dole porost, nahoře skála (celé ostrovy
-      // přijdou v dalším kroku, tohle jen nesmí rušit)
-      const hillGeo = new THREE.SphereGeometry(1, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2)
-      const hp = hillGeo.attributes.position as THREE.BufferAttribute
-      const hc = new Float32Array(hp.count * 3), green = new THREE.Color(0x3c5230), rock = new THREE.Color(0x6d6455), cc = new THREE.Color()
-      const nz = (u: number, v: number): number => {
-        const a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b
-        const su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv), seed = isl.poly.length + r
-        const at = (p: number, q: number): number => hashNoise(p + 50, q + 50, seed)
-        return (at(a, b) * (1 - su) + at(a + 1, b) * su) * (1 - sv) + (at(a, b + 1) * (1 - su) + at(a + 1, b + 1) * su) * sv
-      }
-      for (let k = 0; k < hp.count; k++) {
-        const hx = hp.getX(k), hy = hp.getY(k), hz = hp.getZ(k)
-        const n = nz(hx * 3, hz * 3) * 0.6 + nz(hx * 8, hz * 8) * 0.28 + nz(hx * 19, hz * 19) * 0.12
-        const free = Math.max(0, Math.min(1, (near(cx + hx * r * 0.82, cy - hz * r * 0.82) - 105) / 130))
-        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15) * free * free * (3 - 2 * free)
-        // srovnaná plošina kolem pevnosti musí zůstat nad vlnami
-        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42 + (1 - free) * 4 * Math.min(1, hy * 4), hz * r * 0.82)
-        cc.copy(green).lerp(rock, Math.max(0, Math.min(1, (y - 0.42) * 2.6 + (n - 0.5) * 1.6))).multiplyScalar(0.75 + n * 0.5)
-        cc.toArray(hc, k * 3)
-      }
-      hillGeo.setAttribute('color', new THREE.BufferAttribute(hc, 3))
-      hillGeo.computeVertexNormals()
-      const hill = new THREE.Mesh(hillGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))
-      hill.position.set(cx, 0.6, -cy); hill.castShadow = true; hill.receiveShadow = true; grp.add(hill)
-      grass.receiveShadow = true; beach.receiveShadow = true
-      // stromy (kužely)
-      const nT = Math.min(60, Math.max(6, Math.floor(r * 0.5)))
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x274b22, roughness: 1, flatShading: true })
-      const treeGeo = new THREE.ConeGeometry(r * 0.06, r * 0.2, 6)
-      const trees = new THREE.InstancedMesh(treeGeo, trunkMat, nT)
-      const mtx = new THREE.Matrix4()
-      for (let i = 0; i < nT; i++) {
-        const ang = hashNoise(isl.poly.length, i, 1) * 6.283
-        const rad = Math.sqrt(hashNoise(isl.poly.length, i, 2)) * r * 0.6
-        const tx = cx + Math.cos(ang) * rad, ty = cy + Math.sin(ang) * rad
-        if (near(tx, ty) < 230) { trees.setMatrixAt(i, mtx.makeScale(0, 0, 0)); continue }
-        const hy = this.hillHeight(rad, r)
-        mtx.makeTranslation(tx, hy + r * 0.1, -ty)
-        trees.setMatrixAt(i, mtx)
-      }
-      trees.instanceMatrix.needsUpdate = true
-      grp.add(trees)
-      this.scene.add(grp)
-    }
-  }
-
-  private hillHeight(rad: number, r: number): number {
-    const t = Math.max(0, 1 - rad / (r * 0.72))
-    return 0.6 + t * (r * 0.42)
-  }
-
-  private islandShape(poly: Vec2[], cx = 0, cy = 0, scale = 1): THREE.Shape {
-    const shape = new THREE.Shape()
-    poly.forEach((p, i) => {
-      const x = scale === 1 ? p.x : cx + (p.x - cx) * scale
-      const y = scale === 1 ? p.y : cy + (p.y - cy) * scale
-      i ? shape.lineTo(x, y) : shape.moveTo(x, y)
-    })
-    shape.closePath()
-    return shape
-  }
-
   // ---------- ships ----------
   /** Jednoduchá loď, než se stáhne model (nebo když se stáhnout nepovede). */
   private buildShip(sh: ShipState): THREE.Group {
@@ -661,7 +584,7 @@ export class Plot3D implements Renderer {
     this.adapt(t - this.lastT)
     this.lastT = t
 
-    this.storm += (storminess(st.wind.speed) - this.storm) * 0.02
+    this.storm += (Math.max(this.light.gloom ?? 0, storminess(st.wind.speed)) - this.storm) * 0.02
     this.windV.set(Math.cos(st.wind.dir), 0, -Math.sin(st.wind.dir)).multiplyScalar(st.wind.speed)
     this.ocean.setWind(st.wind.speed, st.wind.dir, false)
     this.syncShips(st, t, dt)
@@ -712,12 +635,13 @@ export class Plot3D implements Renderer {
     this.frames = this.spent = this.worst = 0
   }
 
-  private fogFar(): number { return 6500 - this.storm * 3300 }
+  private fogFar(): number { return (6500 - this.storm * 3300) * (this.light.haze ?? 1) }
 
   private updateLight(t: number): void {
     const s = this.storm, l = this.light, sky = this.sky!
     sky.setStorm(s)
     sky.update(t, this.camera.position)
+    this.islands?.update(t, this.camera.position)
     const dir = sky.uniforms.uSunDir.value
     this.sun.color.setHex(l.sun)
     this.sun.intensity = l.sunPower * (1 - s * 0.72)
@@ -728,10 +652,10 @@ export class Plot3D implements Renderer {
     this.sun.target.position.copy(this.camTarget)
     this.sun.target.updateMatrixWorld()
     this.hemi.color.copy(sky.uniforms.uZenith.value).lerp(sky.uniforms.uHorizon.value, 0.55)
-    this.hemi.intensity = l.ambient * (1.5 - s * 0.35)
+    this.hemi.intensity = l.ambient * (1.5 + s * 0.7)
     this.ambient.copy(this.hemi.color).multiplyScalar(0.42)
     const f = this.scene.fog as THREE.Fog
-    f.color.copy(sky.fog); f.near = 1200 - s * 700 + this.camera.position.y; f.far = this.fogFar() * 1.25 + this.camera.position.y
+    f.color.copy(sky.fog); f.near = this.camera.position.y; f.far = this.fogFar()
     this.renderer.setClearColor(sky.fog, 1)
     // společné světlo salvy: poblikává, dokud běží záblesky po boku
     const on = this.muzzleUntil - t
@@ -869,10 +793,8 @@ export class Plot3D implements Renderer {
       }
     }
     const pitch = this.pitch(), cp = Math.cos(pitch)
-    this.camera.position.set(
-      this.camTarget.x + cp * Math.sin(this.yaw) * this.dist,
-      Math.max(5, Math.sin(pitch) * this.dist),
-      this.camTarget.z + cp * Math.cos(this.yaw) * this.dist)
+    const x = this.camTarget.x + cp * Math.sin(this.yaw) * this.dist, z = this.camTarget.z + cp * Math.cos(this.yaw) * this.dist
+    this.camera.position.set(x, Math.max(5, Math.sin(pitch) * this.dist, this.islands?.floor(x, z) ?? 0), z)
     // zblízka se míří na plachty, zdálky na hladinu
     this.camera.lookAt(this.camTarget.x, 18 * Math.max(0, 1 - this.dist / 700), this.camTarget.z)
     this.camera.updateMatrixWorld()
