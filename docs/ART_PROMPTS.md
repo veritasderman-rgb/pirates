@@ -11,7 +11,7 @@
 
 ## Jak to hra načítá
 
-- **Portréty:** hra hledá `public/img/<klíč-mluvčího>.png`. Klíč je hodnota
+- **Portréty:** hra hledá `public/img/<klíč-mluvčího>.webp`. Klíč je hodnota
   `Speaker` (viz `src/sim/types.ts`). Chybějící soubor se **tiše skryje** —
   hra funguje i bez portrétů, jen se nezobrazí. Vlož PNG do `public/img/`
   a při dalším načtení se objeví.
@@ -58,43 +58,43 @@ Jednotný vzhled je důležitější než detail. Drž se toho u všech postav:
 
 ### Albion (spojenci)
 
-**`public/img/captain.png` — Kapitán (hráč)**
+**`public/img/captain.webp` — Kapitán (hráč)**
 > Fictional Albion naval captain, the player character — early 30s, resolute
 > and level-headed, short dark hair, clean-shaven or light stubble, sharp
 > sea-weathered face. Dark navy-blue coat with brass buttons and a touch of
 > gold braid at the collar, white cravat, bicorne hat. Calm confidence, a hint
 > of the weight of command in the eyes. + *stylový suffix*
 
-**`public/img/admiral.png` — admirál Edmund Thorne**
+**`public/img/admiral.webp` — admirál Edmund Thorne**
 > Fictional Albion fleet admiral, late 60s, grizzled old sea wolf. Deeply lined
 > weathered face, white side-whiskers, a pale scar across one cheek, tired but
 > flint-hard grey eyes. Heavy dark-blue admiral's coat, thick gold epaulettes
 > and braid, high collar. Stern, commanding, carries decades of war. + *suffix*
 
-**`public/img/port.png` — přístavní kapitánka Odette Vaneová**
+**`public/img/port.webp` — přístavní kapitánka Odette Vaneová**
 > Fictional Albion harbourmaster, a sharp-eyed woman in her 40s, dark hair
 > pinned up under a modest tricorne, keen observant expression. Practical dark
 > teal coat over a waistcoat, a brass spyglass or ledger at hand. Shrewd, alert
 > — the first to notice when something doesn't add up. + *suffix*
 
-**`public/img/mate.png` — I. důstojník Rusk**
+**`public/img/mate.webp` — I. důstojník Rusk**
 > Fictional Albion first officer, late 30s, steady and tactical. Sandy hair tied
 > back, honest weather-beaten face, faint smile of dry competence. Dark blue
 > officer's coat, plainer than the captain's, spyglass in hand. The reliable
 > right hand in the heat of battle. + *suffix*
 
-**`public/img/gunner.png` — dělmistr Hargrove**
+**`public/img/gunner.webp` — dělmistr Hargrove**
 > Fictional Albion master gunner, burly veteran in his 50s, soot-streaked face,
 > grey stubble, one eyebrow singed, a leather eyepatch or powder-burn scar.
 > Rolled shirtsleeves, leather apron, red neckerchief, brass powder horn. Gruff,
 > half-deaf from the guns, grinning at a good broadside. + *suffix*
 
-**`public/img/lookout.png` — hlídka Pip**
+**`public/img/lookout.webp` — hlídka Pip**
 > Fictional Albion ship's lookout, a youth of maybe 16, wind-tousled hair,
 > freckles, wide eager eyes, a knitted cap. Simple sailor's slops, a small brass
 > spyglass. Young, sharp-sighted, the eyes on the masthead. + *suffix*
 
-**`public/img/bosun.png` — lodní mistr Tarr**
+**`public/img/bosun.webp` — lodní mistr Tarr**
 > Fictional Albion boatswain, broad-shouldered man in his 40s, shaved head under
 > a red bandana, thick arms, rope coiled over one shoulder, a whistle on a cord.
 > Practical and unflappable, the man who keeps the ship together and leads the
@@ -102,20 +102,20 @@ Jednotný vzhled je důležitější než detail. Drž se toho u všech postav:
 
 ### Protivníci
 
-**`public/img/pirate-captain.png` — Silas Rourke „Černý příboj"**
+**`public/img/pirate-captain.webp` — Silas Rourke „Černý příboj"**
 > Fictional pirate captain of the Shallows brotherhood, dangerous charisma, late
 > 40s. Long dark hair with grey streaks, braided beard, gold earring, a black
 > weather-stained coat over mismatched finery looted from many ships, a brace of
 > pistols. Cruel confident grin, hungry eyes. Ragged, roguish, menacing. + *suffix*
 
-**`public/img/agent.png` — Don Cristóbal de Vega (castillský agent)**
+**`public/img/agent.webp` — Don Cristóbal de Vega (castillský agent)**
 > Fictional Castilian spymaster, austere aristocrat in his 50s, hidden hand
 > behind the plot. Pale sharp face, neat black goatee, cold intelligent eyes,
 > black brocade doublet with a silver-threaded high collar, a single dark ring.
 > Restrained, elegant, quietly ruthless — a man who never touches a sword but
 > moves fleets. Warmer reddish shadow accent. + *suffix*
 
-**`public/img/castilian-admiral.png` — almirante Ramón Herrera**
+**`public/img/castilian-admiral.webp` — almirante Ramón Herrera**
 > Fictional Castilian fleet admiral, proud commander in his 50s, silver-shot
 > black hair and pointed beard, imperious bearing. Ornate deep-red and gold
 > Castilian admiral's coat, heavy gold aiguillettes, gorget at the throat.
@@ -124,11 +124,11 @@ Jednotný vzhled je důležitější než detail. Drž se toho u všech postav:
 
 ### Generičtí mluvčí (volitelné — když nechceš pojmenované)
 
-- **`public/img/enemy-captain.png`** — generický nepřátelský kapitán (castillský
+- **`public/img/enemy-captain.webp`** — generický nepřátelský kapitán (castillský
   důstojník, chladný, tmavě rudý kabát). *Suffix.*
-- **`public/img/pirate.png`** — generický pirát smečky (ošuntělý, šátek, jizva,
+- **`public/img/pirate.webp`** — generický pirát smečky (ošuntělý, šátek, jizva,
   divoký pohled). *Suffix.*
-- **`public/img/governor.png`** — koloniální guvernér (obtloustlý, paruka,
+- **`public/img/governor.webp`** — koloniální guvernér (obtloustlý, paruka,
   drahý kabát, ustaraný). *Suffix.*
 
 ---
@@ -140,11 +140,11 @@ Hra vykresluje na začátku výběru mise a v briefingu obrázek scény (16:9,
 
 | Soubor | Kde | Námět |
 |---|---|---|
-| `public/img/scene-court.png` | menu / výběr mise | dvůr albionské koruny |
-| `public/img/scene-ambush.png` | briefing **mise 2** | pirátská flotila na obzoru (konvoj) |
-| `public/img/scene-castilla-port.png` | briefing **mise 4** | castillská flotila v zátoce (kurýr k přístavu) |
-| `public/img/scene-pirate-cove.png` | briefing **mise 5** | pirátská zátoka pod pevností |
-| `public/img/scene-beacons.png` | briefing **mise 6** | bitva v úžině u Tří majáků |
+| `public/img/scene-court.webp` | menu / výběr mise | dvůr albionské koruny |
+| `public/img/scene-ambush.webp` | briefing **mise 2** | pirátská flotila na obzoru (konvoj) |
+| `public/img/scene-castilla-port.webp` | briefing **mise 4** | castillská flotila v zátoce (kurýr k přístavu) |
+| `public/img/scene-pirate-cove.webp` | briefing **mise 5** | pirátská zátoka pod pevností |
+| `public/img/scene-beacons.webp` | briefing **mise 6** | bitva v úžině u Tří majáků |
 
 Volitelně lze doplnit i `scene-*` pro mise 1 a 3 (ranní úžina u korálového
 ostrova; osamělý kupec za bezvětří, tušení nebezpečí) — přidej soubor a řekni,
@@ -168,7 +168,7 @@ podle promptů níže a vlož do `public/img/`, naskočí samy.
 Engine kreslí lodě na mapě **vektorově**, takže obrázky lodí nejsou pro běh
 nutné. Doporučený formát:
 **PNG, 1024×576 (16:9) nebo 800×500**, loď z profilu (bok) na moři, ať je
-poznat silueta a olachtoví. Ulož jako `public/img/ship-<id třídy>.png`
+poznat silueta a olachtoví. Ulož jako `public/img/ship-<id třídy>.webp`
 (id tříd viz `src/data/defs.ts`).
 
 **Společný styl lodí** (připoj ke každému promptu):
@@ -180,52 +180,52 @@ poznat silueta a olachtoví. Ulož jako `public/img/ship-<id třídy>.png`
 
 ### Albion (studená modrá, čisté linie, disciplína)
 
-- **`ship-sloop-albion.png`** — *single-masted Albion navy sloop, small and
+- **`ship-sloop-albion.webp`** — *single-masted Albion navy sloop, small and
   nimble, a few gunports, clean dark-blue hull with a white stripe, crisp
   white sails, oars shipped along the side.* + styl
-- **`ship-brig-albion.png`** — *two-masted Albion navy brig, seven gunports a
+- **`ship-brig-albion.webp`** — *two-masted Albion navy brig, seven gunports a
   side, dark-blue hull with white gunstrake, orderly rigging, a small white
   ensign.* + styl
-- **`ship-frigate-albion.png`** — *elegant Albion navy frigate, single gun
+- **`ship-frigate-albion.webp`** — *elegant Albion navy frigate, single gun
   deck of thirteen ports, tall masts, dark-blue-and-white hull, fast lines,
   white ensign snapping.* + styl
-- **`ship-liner-albion.png`** — *Albion navy ship of the line, three gun decks,
+- **`ship-liner-albion.webp`** — *Albion navy ship of the line, three gun decks,
   twenty-eight ports a side, imposing dark-blue-and-gold hull with white
   gunstrakes, towering masts, an admiral's flag — disciplined and massive.* + styl
 
 ### Castilla (červená a zlato, tonáž, honosnost)
 
-- **`ship-frigate-castilla.png`** — *Castilian frigate, heavier and taller
+- **`ship-frigate-castilla.webp`** — *Castilian frigate, heavier and taller
   than the Albion type, ornate stern gallery, deep-red hull with gilded
   carvings, fourteen gunports a side.* + styl
-- **`ship-galleon-castilla.png`** — *tall Castilian treasure galleon, towering
+- **`ship-galleon-castilla.webp`** — *tall Castilian treasure galleon, towering
   fore- and sterncastles, richly gilded, deep-red and gold, few but heavy
   guns, riding low with silver in her hold.* + styl
-- **`ship-liner-castilla.png`** — *massive Castilian three-decker ship of the
+- **`ship-liner-castilla.webp`** — *massive Castilian three-decker ship of the
   line, thirty gunports a side, imposing red-and-black hull with gold trim,
   a floating fortress, admiral's pennant.* + styl
-- **`ship-flagship-castilla.png`** — *the grandest Castilian flagship ever built,
+- **`ship-flagship-castilla.webp`** — *the grandest Castilian flagship ever built,
   four gun decks, thirty-four ports a side, drowning in gold carving and
   ornament, a towering gilded sterncastle, deep-red hull — a floating throne.* + styl
 
 ### Piráti (látané, temné, kořistní)
 
-- **`ship-sloop-pirate.png`** — *ragged pirate sloop, patched dark sails,
+- **`ship-sloop-pirate.webp`** — *ragged pirate sloop, patched dark sails,
   weather-beaten hull of mismatched planks, a few guns, black flag, crew
   crowding the rail.* + styl
-- **`ship-brig-pirate.png`** — *pirate brig, a captured merchantman refitted
+- **`ship-brig-pirate.webp`** — *pirate brig, a captured merchantman refitted
   for war, dark patched hull, extra gunports cut crudely, black flag with a
   crude device, menacing.* + styl
-- **`ship-galley-corsair.png`** — *corsair war galley, long low oared hull,
+- **`ship-galley-corsair.webp`** — *corsair war galley, long low oared hull,
   a single lateen sail, a forward gun, banks of oars biting the water, built
   for coastal straits and dead calms.* + styl
 
 ### Neutrálové a stavby
 
-- **`ship-merch.png`** — *plump merchantman, round bluff-bowed hull heavy with
+- **`ship-merch.webp`** — *plump merchantman, round bluff-bowed hull heavy with
   cargo, only a couple of small guns, plain tan sails, defenceless and
   tempting.* + styl
-- **`ship-fort-coastal.png`** — *stone coastal fortress guarding a harbour
+- **`ship-fort-coastal.webp`** — *stone coastal fortress guarding a harbour
   mouth, tiered gun batteries in the rock, cannons run out over the sea,
   waves breaking at its base.* + styl (spíš pevnost než loď)
 
@@ -245,5 +245,5 @@ poznat silueta a olachtoví. Ulož jako `public/img/ship-<id třídy>.png`
    obličejem (ořez na 26px nesmí uříznout hlavu).
 2. Použij **stylový suffix** u všech postav — konzistence > detail.
 3. Ulož jako **PNG** do `public/img/` přesně pod klíčem mluvčího
-   (`captain.png`, `admiral.png`, …).
+   (`captain.webp`, `admiral.webp`, …).
 4. Zkontroluj ve hře: portréty naskočí v logu komunikace u příslušných hlášek.
