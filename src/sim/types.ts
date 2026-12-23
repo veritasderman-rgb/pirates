@@ -261,6 +261,8 @@ export interface SimEvent {
   /** světový úhel efektu (rad): u výstřelu směr boku, u zásahu směr letu koule */
   dir?: number
   speaker?: Speaker
+  /** popisek mluvčího místo jména (neznámý hlas, dopis) */
+  as?: string
 }
 
 // ---------- kontakty ----------
@@ -308,6 +310,10 @@ export interface TriggerAction {
   flag?: string
   objectiveId?: string
   speaker?: Speaker
+  /** comm: popisek mluvčího místo jména */
+  as?: string
+  /** comm: hovor na pozadí, nezpomalí hru na 1× */
+  chatter?: true
   side?: Side
 }
 

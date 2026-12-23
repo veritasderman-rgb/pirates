@@ -280,10 +280,10 @@ export class Panels {
     for (const e of state.events) {
       if (e.kind === 'ballMiss' || (!e.text && e.kind !== 'gunFire')) continue
       if (!e.text) continue
-      const portrait = e.speaker
+      const portrait = e.speaker && !e.as
         ? `<img class="portrait" src="img/${e.speaker}.webp" alt="" onerror="this.style.display='none'">`
         : ''
-      const sp = e.speaker ? `<b class="sp-${e.speaker}">${speakerName(e.speaker)}:</b> ` : ''
+      const sp = e.speaker && !namedInText(e.text) ? `<b class="sp-${e.speaker}">${esc(e.as ?? speakerName(e.speaker))}:</b> ` : ''
       const div = document.createElement('div')
       div.className = `logline ${e.speaker ? 'comm' : ''}`
       div.innerHTML = `${portrait}<span class="lt">${fmtTime(e.t)}</span> ${sp}${esc(e.text)}`
@@ -293,6 +293,9 @@ export class Panels {
     this.log.scrollTop = this.log.scrollHeight
   }
 }
+
+/** Starší hlášky mají jméno mluvčího přímo v textu (Rusk: „…"), novější ho nesou zvlášť. */
+export const namedInText = (text: string): boolean => /^[^"„.!?]{2,60}: ["„]/.test(text)
 
 export const speakerName = (s: string): string => t(({
   captain: 'Captain', mate: 'Rusk (First Mate)', gunner: 'Hargrove (Master Gunner)',

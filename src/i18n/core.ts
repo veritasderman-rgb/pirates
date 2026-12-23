@@ -4,6 +4,7 @@
  * `t()` překládá podle přesného anglického znění; neznámý text vrací beze
  * změny, takže chybějící překlad nikdy nerozbije hru — jen zůstane anglicky.
  */
+import { CS_DIALOGUES } from '../data/dialogues'
 import { CS_CAMPAIGN } from './cs-campaign'
 import { CS_CONTENT } from './cs-content'
 import { CS_EXTRA } from './cs-extra'
@@ -11,7 +12,7 @@ import { CS_UI } from './cs-ui'
 
 export type Lang = 'en' | 'cs'
 
-const CS: Record<string, string> = { ...CS_CONTENT, ...CS_EXTRA, ...CS_UI, ...CS_CAMPAIGN }
+const CS: Record<string, string> = { ...CS_CONTENT, ...CS_EXTRA, ...CS_UI, ...CS_CAMPAIGN, ...CS_DIALOGUES }
 // pár textů v misích má koncovou mezeru — přidej i trimované aliasy klíčů,
 // ať lookup sedí bez ohledu na okrajové bílé znaky
 for (const [k, v] of Object.entries(CS)) {

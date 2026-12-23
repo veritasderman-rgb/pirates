@@ -26,6 +26,7 @@ export function localizeScenario(sc: Scenario): Scenario {
   for (const trg of c.triggers) {
     for (const a of trg.actions) {
       if (a.text) a.text = t(a.text)
+      if (a.as) a.as = t(a.as)
       if (a.ship) { a.ship.name = t(a.ship.name); if (a.ship.desc) a.ship.desc = t(a.ship.desc) }
     }
   }
