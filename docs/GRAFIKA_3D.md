@@ -82,3 +82,7 @@ Barvy jsou v `LIVERY`; `tools/blender/nahled.py` má jejich kopii pro rendery.
 - Pod otevřeným oknem (briefing, mapa, výsledek) se 3D po načtení zastaví.
 - Kdo neudrží 60 snímků, jede rovnoměrných 30. Teprve pak klesá rozlišení.
 - `?fps=1` ukáže počet snímků, nejhorší snímek a rozlišení přímo na telefonu.
+
+## Mapa ve scéně (`src/ui/three/chart.ts`)
+
+Kurz vybrané lodi je skutečná předpověď dráhy z fyziky (`predictPath`), ne rovná čára, takže ukáže i obrat a křižování. Praporek stojí v posledním bodě kurzu. Dál kreslí dostřel poznaných pevností, jména lodí a větrnou růžici, která se točí s kamerou (nahoře je směr pohledu).

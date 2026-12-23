@@ -57,6 +57,19 @@
     #navpad .n3d { display: none; } .r3d #navpad .n3d { display: block; }
     #navpad button[data-nav="rl"] { grid-area: rl; } #navpad button[data-nav="rr"] { grid-area: rr; }
     #navpad button[data-nav="top"] { grid-area: top; color: #7fd0e0; }
+    /* 3D: jména lodí a větrná růžice */
+    #labels3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+    #labels3d > div { position: absolute; left: 0; top: 0; font: 11px monospace; white-space: nowrap; color: #cfeef2;
+      text-shadow: 0 0 3px #03141a, 0 1px 2px #03141a; will-change: transform; }
+    #labels3d .player { color: #8fe6f2; } #labels3d .enemy { color: #ff9c78; } #labels3d .neutral { color: #ecd873; }
+    #labels3d .lost { opacity: .55; }
+    #rose3d { position: absolute; left: 50%; top: 40px; width: 84px; height: 84px; transform: translateX(-50%); pointer-events: none; z-index: 3; }
+    .ro-bg { fill: rgba(7,34,43,.82); stroke: #1c4a55; } .ro-no { fill: rgba(224,96,58,.30); }
+    .ro-wl { stroke: #7fd0e0; stroke-width: 4; } .ro-wa { fill: #7fd0e0; }
+    .ro-sh { fill: rgba(216,194,79,.25); stroke: #d8c24f; stroke-width: 1.6; }
+    [data-r="ship"].good .ro-sh { stroke: #4fd0e0; } [data-r="ship"].bad .ro-sh { stroke: #e0603a; }
+    .mobile #rose3d { left: auto; right: 9px; top: calc(env(safe-area-inset-top, 0px) + 96px); width: 62px; height: 62px; transform: none; }
+    .r3d .mh-wind svg { display: none; } .r3d .mh-wind-kn::after { content: ' kn'; }
     #cam-top { position: fixed; right: 9px; top: calc(env(safe-area-inset-top, 0px) + 50px); z-index: 16; width: 44px; height: 40px;
       font-size: 17px; background: rgba(12,40,48,.85); border: 1px solid #2b4a52; border-radius: 7px; color: #7fd0e0; }
     #navpad button { padding: 0; font-size: 15px; line-height: 1; background: #07222bd8; }
