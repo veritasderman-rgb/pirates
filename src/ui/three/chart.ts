@@ -40,16 +40,21 @@ export function courseDest(st: SimState, sh: ShipState): Vec2 | null {
 export function coursePath(st: SimState, sh: ShipState, dest: Vec2): Vec2[] {
   // předpověď si do stavu píše hlášky a příznaky, proto dostane vlastní
   const path = predictPath({ ...st, events: [], flags: { ...st.flags } }, sh, AHEAD, 1)
-  // první průjezd cílem (nejbližší bod toho průjezdu); co by loď kroužila potom, nikoho nezajímá
-  const far = (p: Vec2): number => Math.hypot(p.x - dest.x, p.y - dest.y)
-  let near = (sh.nav?.kind === 'course' && sh.nav.then?.length) ? -1 : path.findIndex(p => far(p) < PASS)
-  while (near >= 0 && near + 1 < path.length && far(path[near + 1]) < far(path[near])) near++
   const via = sh.nav?.kind === 'course' ? [sh.nav.dest, ...(sh.nav.then ?? [])] : [dest]
-  if (near >= 0) return [...path.slice(0, near + 1).filter((_, i) => i % 3 === 0), dest]
+  // postupně první průjezd každým bodem plánu; co by loď kroužila za posledním, nikoho nezajímá
+  let from = 0, done = 0
+  for (const v of via) {
+    const d = (k: number): number => Math.hypot(path[k].x - v.x, path[k].y - v.y)
+    let k = from
+    while (k < path.length && d(k) >= PASS) k++
+    if (k >= path.length) break
+    while (k + 1 < path.length && d(k + 1) < d(k)) k++
+    from = k; done++
+  }
+  const thin = (a: Vec2[]): Vec2[] => a.filter((_, i) => i % 3 === 0)
+  if (done === via.length) return [...thin(path.slice(0, from + 1)), dest]
   // body plánu, které předpověď ještě nestihla projet
-  const end = path[path.length - 1] ?? sh.pos
-  const left = via.filter((v, i) => i === via.length - 1 || !path.some(p => Math.hypot(p.x - v.x, p.y - v.y) < PASS))
-  return [...path.filter((_, i) => i % 3 === 0), end, ...left]
+  return [...thin(path), path[path.length - 1] ?? sh.pos, ...via.slice(done)]
 }
 
 export class Chart {

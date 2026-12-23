@@ -28,6 +28,11 @@ describe('kreslení kurzu ve 3D', () => {
     expect(courseDest(st, st.ships[0])).toEqual({ x: 400, y: 5000 })
     expect(draha(st).some(p => Math.hypot(p.x - 400, p.y) < 90)).toBe(true)
   })
+  it('ani s více body dráha nekrouží za posledním', () => {
+    const d = draha(kurz(100, 0, [{ x: 400, y: 0 }]))
+    expect(Math.max(...d.map(p => p.x))).toBeLessThan(440)
+    expect(d[d.length - 1]).toEqual({ x: 400, y: 0 })
+  })
   it('počítáním se stav hry nezmění', () => {
     const st = kurz(3000, 900), pred = JSON.stringify(st)
     draha(st)
