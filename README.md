@@ -17,12 +17,10 @@ s příběhem.
 
 ## Kde to běží
 
-Produkční adresa je **<https://weathergage.io>**.
+Produkční adresa je **<https://pirates-alpha.vercel.app>**.
 
-*Weather gage* je návětrná pozice — výhoda lodi, která má vítr za sebou a může
-si vybrat, kdy a jak se bitva svede. Je to zároveň ústřední mechanika hry
-(v HUD ji hráč vidí jako `⚑ gage`), takže adresa říká, o čem hra je, a dá se
-nadiktovat do telefonu.
+Vlastní doménu hra zatím nemá: `weathergage.io` u projektu na Vercelu není a
+přesměrovává na cizí web. Až doména bude, změň ji i v hlavičce `index.html`.
 
 Adresa je zapsaná v `index.html` (canonical + Open Graph) a v
 `public/manifest.webmanifest` (`id`, PWA). Doména se přidává v nastavení
