@@ -157,7 +157,6 @@ export const CS_UI: Record<string, string> = {
   'Victory': 'Vítězství',
   'Sunk ({n}×)': 'Potopené ({n}×)',
   'Struck their colours ({n}×)': 'Spustily vlajku ({n}×)',
-  'Prizes — captured ({n}×)': 'Kořist — zajaté ({n}×)',
   'Objectives met ({n}×)': 'Splněné cíle ({n}×)',
   'Replay (×0.4)': 'Opakování (×0.4)',
   // skóre (sim/score)

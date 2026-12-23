@@ -13,6 +13,7 @@ export function localizeScenario(sc: Scenario): Scenario {
   if (activeLang() === 'en') return c
   c.title = t(c.title)
   c.briefing = t(c.briefing)
+  c.notes = c.notes?.map(t)
   for (const o of c.objectives) o.text = t(o.text)
   for (const s of c.ships) {
     s.name = t(s.name)

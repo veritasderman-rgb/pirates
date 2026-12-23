@@ -23,6 +23,8 @@ type Style = 'castilla' | 'pirate' | 'albion'
 
 /** Povaha velení podle třídy lodi. */
 export function aiStyle(ship: ShipState): Style {
+  // na zajaté lodi velí albionská posádka, ať ji postavil kdokoli
+  if (ship.escort) return 'albion'
   if (/pirate|corsair/.test(ship.classId)) return 'pirate'
   return /castilla/.test(ship.classId) ? 'castilla' : 'albion'
 }
@@ -205,6 +207,17 @@ export function collectAIOrders(state: SimState): Order[] {
         if (!ship.sailsUp) orders.push({ kind: 'setSails', shipId: ship.id, on: true })
         // loď vzbuzená z kotvy (trim 0) musí rozvinout plátno, jinak by jen stála
         if (ship.trim < 0.2) orders.push({ kind: 'setTrim', shipId: ship.id, trim: 1 })
+        // doprovod z flotily bitvu nezačíná: drží se vlajkové lodi se
+        // zavřenými střílnami, dokud nepadne její první rána
+        const lead = ship.escort && state.stats.salvos + state.stats.chasers === 0
+          ? state.ships.find(s => s.side === ship.side && s.doctrine === 'player' && !s.destroyed) : undefined
+        if (lead) {
+          if (ship.fireControl.mode === 'auto') orders.push({ kind: 'setFireControl', shipId: ship.id, fc: { ...ship.fireControl, mode: 'hold' } })
+          if (dist(ship.pos, lead.pos) > 400) {
+            orders.push({ kind: 'setCourse', shipId: ship.id, dest: { ...lead.pos }, arriveAtRest: false })
+          }
+          break
+        }
         const foe = pickFoe(state, ship, foes)
         const boards = !!foe && wantsBoarding(ship, foe)
         const shot = foe ? pickShot(ship, foe, boards) : 'round'
