@@ -19,6 +19,7 @@ import { SHIP_CLASSES } from './data/defs'
 import { initLang, setLang, t, activeLang } from './i18n'
 import { analyticsConfigured, initAnalytics, openConsentSettings, refreshConsentBanner } from './ui/consent'
 import { tp } from './i18n/core'
+import { cinemaOn, setCinema } from './ui/three/director'
 import type { Scenario, SimState } from './sim/types'
 
 // jazyk co nejdřív — všechno UI včetně panelů se kreslí až po tomhle.
@@ -650,8 +651,10 @@ function showBriefing(sc: Scenario): void {
         : 'Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = pan</b> · <b>pinch = zoom</b> · <b>double-tap = centre</b> · the buttons around the edges handle sails, oars, fire and shot type.')}</div>`
       : `<div class="hint">${t('Controls: click your own ship = select · click a target = lock on · click water = set course · <b>drag = pan the map</b> · wheel = zoom · <b>buttons at right (arrows/＋/－/◎) = pan, zoom and centre on ship</b> · space = pause · W sails · E oars · Q/R broadside · A auto · 1/2/3 shot type')}</div>`)
     + (use3d && !touch ? `<div class="hint">${t('3D: drag with the <b>right button</b> = turn and tilt the camera · <b>🗺</b> = view from above.')}</div>` : '')
+    + (use3d ? `<label class="hint cinema"><input type="checkbox" id="opt-cinema" ${cinemaOn() ? 'checked' : ''}> ${t('Cinematic shots when a ship is taken or sinks (any tap skips them)')}</label>` : '')
     + `<button id="btn-start">${t('SET SAIL')}</button>`)
   wireBriefMedia(el)
+  el.querySelector<HTMLInputElement>('#opt-cinema')?.addEventListener('change', e => setCinema((e.target as HTMLInputElement).checked))
   el.querySelector('#ship-pick')?.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-own]')
     if (!b || (b.dataset.own === '1') === sailingOwn) return
@@ -769,7 +772,9 @@ bridge.onSnapshot = (state, compression) => {
   if (!outcomeShown && state.outcome !== 'running') {
     outcomeShown = true
     controller.setCompression(0)
-    showOutcome(state)
+    // potopení poslední lodi si 3D pohled nejdřív dohraje
+    if (plot.afterShot) plot.afterShot(() => showOutcome(state))
+    else showOutcome(state)
   }
 }
 

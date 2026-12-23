@@ -17,7 +17,12 @@ import { lightFor, makeNoise, Sky, type Light } from './three/env'
 import { Ocean } from './three/ocean'
 import { Chart } from './three/chart'
 import { Kind, Particles } from './three/particles'
-import { MODELS, preload, ShipModel } from './three/ship-model'
+import { faction, MODELS, preload, ShipModel, type Colours, type Faction } from './three/ship-model'
+import { DamageFx, Wounds } from './three/damage'
+import { Wrecks, type WreckEnv } from './three/wreck'
+import { Boarding } from './three/boarding'
+import { Director, MAX_COMPRESSION, pickYaw, type Pose } from './three/director'
+import { blocksLine, onLand } from '../sim/terrain'
 import { deviceTier } from './mobile'
 import { SimView } from './sim-view'
 
@@ -47,6 +52,9 @@ interface Actor {
   pitch: number; roll: number; y: number
   /** zákmit trupu po vlastní salvě (rad, rad/s) */
   kick: number; kickV: number
+  wounds: Wounds
+  /** kreslí se jen z paměti hlídky; její zkázu nikdo nevidí */
+  ghost: boolean
   /** shadery modelu se překládají stranou, do té doby je vidět zástupná loď */
   warming: boolean
 }
@@ -99,6 +107,22 @@ export class Plot3D implements Renderer {
   private ballOff = new Map<number, { x: number; z: number; t: number; delay: number }>()
   private seenBalls = new Set<number>()
 
+  // poškození, vraky, boarding a filmové záběry
+  private damage: DamageFx
+  private wrecks: Wrecks
+  private env: WreckEnv | null = null
+  private boarding: Boarding
+  private director = new Director()
+  private shotOf: number | null = null
+  private pose: Pose = { x: 0, z: 0, dist: 0, yaw: 0, pitch: 0, lookY: 0 }
+  private own: { x: number; z: number; dist: number; yaw: number } = { x: 0, z: 0, dist: 0, yaw: 0 }
+  private filming = 0
+  private afterShotCb: (() => void) | null = null
+  /** kdo na koho posílá výsadek a pod čí vlajkou obsazená loď skončila */
+  private raider = new Map<number, Faction>()
+  private captor = new Map<number, Faction>()
+  private held = new Set<number>()
+
   private frames = 0
   private spent = 0
   private worst = 0
@@ -133,6 +157,10 @@ export class Plot3D implements Renderer {
     this.scene.add(this.shot)
     this.buildRain()
     this.chart = new Chart(this.scene, canvas.parentElement ?? document.body)
+    const low = this.q.water === 'low'
+    this.damage = new DamageFx(this.scene, this.fx, low)
+    this.wrecks = new Wrecks(this.scene, this.fx, low)
+    this.boarding = new Boarding(this.scene, this.fx, low)
 
     this.resize()
     // na výšku drženém telefonu začni dál, ať se loď vejde celá
@@ -143,6 +171,7 @@ export class Plot3D implements Renderer {
       this.meter.style.cssText = 'position:fixed;left:6px;top:50%;z-index:60;pointer-events:none;font:11px monospace;white-space:pre;color:#fff;background:#000a;padding:4px 6px'
       document.body.appendChild(this.meter)
     }
+    this.bindSkip()
     this.bindInput()
   }
 
@@ -264,6 +293,7 @@ export class Plot3D implements Renderer {
       const side = Math.sin(angleDiff(d, sh.heading)) > 0 ? 1 : -1   // koule letí na levobok → zasáhla pravobok
       // boční vektor pravoboku v three: (−hz, hx)
       const b = a.beam * 0.5 * side
+      if (side > 0) a.wounds.hits.stbd++; else a.wounds.hits.port++
       burst(c.x + hx * f - hz * b, c.y + rnd(1.2, 4.6), c.z + hz * f + hx * b, 18, 1.1, 0)
     }
   }
@@ -279,7 +309,8 @@ export class Plot3D implements Renderer {
   }
 
   private sink(e: SimEvent): void {
-    if (!e.pos) return
+    const sunk = this.state?.ships.find(s => s.id === e.shipId)
+    if (!e.pos || SHIP_CLASSES[sunk?.classId ?? '']?.hullCode === 'FORT') return   // pevnost má vlastní prach
     const now = this.now(), x = e.pos.x, z = -e.pos.y
     for (let i = 0; i < 6; i++) this.fx.add(now, { x: x + rnd(-8, 8), y: 3 + i, z: z + rnd(-8, 8), vx: rnd(-4, 4), vy: 5, vz: rnd(-4, 4), delay: i * 0.09, life: 0.5, r0: 5, r1: 13, kind: Kind.Flash })
     for (let i = 0; i < 60; i++) this.fx.add(now, { x: x + rnd(-12, 12), y: 4, z: z + rnd(-12, 12), vx: rnd(-15, 15), vy: rnd(6, 26), vz: rnd(-15, 15), life: rnd(1.6, 3.6), r0: rnd(0.3, 0.8), r1: 0.3, kind: Kind.Splinter, g: 9.8, drag: 0.3 })
@@ -287,7 +318,7 @@ export class Plot3D implements Renderer {
     for (let i = 0; i < 5; i++) this.ocean?.ring(x + rnd(-12, 12), z + rnd(-12, 12), 14)
   }
 
-  /** Doutnající boky poškozené lodi a příďová tříšť v plné rychlosti. */
+  /** Příďová tříšť v plné rychlosti. */
   private ambientFx(sh: ShipState, a: Actor, v: number): void {
     const now = this.now()
     const hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading), c = a.group.position
@@ -295,8 +326,6 @@ export class Plot3D implements Renderer {
       const s = Math.random() < 0.5 ? 1 : -1
       this.fx.add(now, { x: c.x + hx * a.len * 0.45, y: 0.6, z: c.z + hz * a.len * 0.45, vx: hx * v * 0.6 - hz * s * rnd(2, 5), vy: rnd(2, 5), vz: hz * v * 0.6 + hx * s * rnd(2, 5), life: rnd(0.8, 1.4), r0: 0.4, r1: 1.7, kind: Kind.Spray, g: 9.8, wind: 0.3, drag: 0.5, alpha: 0.45 })
     }
-    const hp = sh.hull / (sh.hullMax ?? 100)
-    if (hp < 0.35 && Math.random() < 0.10) this.fx.add(now, { x: c.x + hx * rnd(-0.3, 0.3) * a.len, y: c.y + 4, z: c.z + hz * rnd(-0.3, 0.3) * a.len, vx: 0, vy: 2.4, vz: 0, life: rnd(4, 7), r0: 1, r1: 6, kind: Kind.Smoke, wind: 0.7, drag: 0.6, tint: 0.85, alpha: 0.4 })
   }
 
   private syncBalls(st: SimState): void {
@@ -359,6 +388,7 @@ export class Plot3D implements Renderer {
   setState(state: SimState): void {
     const now = performance.now()
     if (this.state && this.state.scenarioId !== state.scenarioId) this.calmSince = 0
+    if (this.state && (this.state.scenarioId !== state.scenarioId || state.t < this.state.t)) this.newBattle()
     this.view.push(state, this.compression || 0, now)
     this.state = this.view.at(this.compression || 0, now)
     if (this.followId === null) {
@@ -371,8 +401,83 @@ export class Plot3D implements Renderer {
       if (e.kind === 'gunFire') this.broadside(e, state)
       else if (e.kind === 'ballMiss') this.splash(e.pos)
       else if (e.kind === 'ballHit') this.hit(e, state)
-      else if (e.kind === 'shipDestroyed') this.sink(e)
+      else if (e.kind === 'shipDestroyed') { this.sink(e); this.film(e, state) }
+      else if (e.kind === 'board') {
+        const winner = this.raider.get(e.shipId ?? -1)
+        if (winner && e.shipId !== undefined) this.captor.set(e.shipId, winner)
+        this.film(e, state)
+      }
     }
+    // kdo právě lodi obsazuje: po úspěchu simulace záměr smaže
+    this.raider.clear()
+    for (const s of state.ships) if (s.boardingTargetId !== undefined) this.raider.set(s.boardingTargetId, faction(s.side, s.classId))
+  }
+
+  private newBattle(): void {
+    this.wrecks.clear(); this.director.reset(); this.captor.clear(); this.raider.clear()
+    this.shotOf = null
+  }
+
+  /** Vlajka na zádi: vlastní, bílá po kapitulaci, vítězova po obsazení. */
+  private colours(sh: ShipState, classId: string): Colours {
+    if (sh.boarded) return this.captor.get(sh.id) ?? (sh.side === 'player' ? 'castilla' : 'albion')
+    return sh.surrendered ? 'bila' : faction(sh.side, classId)
+  }
+
+  // ---------- filmové záběry ----------
+  /** Obsazená loď a potopení velké nepřátelské nebo vlastní vlajkové lodi stojí za záběr. */
+  private film(e: SimEvent, st: SimState): void {
+    const sh = st.ships.find(s => s.id === e.shipId), a = sh && this.actors.get(sh.id)
+    if (!sh || !a || a.ghost || this.held.size || document.querySelector('.overlay, .entry, .intro')) return
+    const flagship = sh.side === 'player' && sh.doctrine === 'player'
+    const worth = e.kind === 'board' ? e.side === 'player' || sh.side === 'player' : flagship || (sh.side === 'enemy' && a.len >= 28)
+    if (!worth) return
+    const c = a.group.position, tall = this.camera.aspect < 1 ? 1.45 : 1
+    const dist = Math.min(300, a.len * 2.1 + 16) * tall, pitch = 0.17
+    const yaw = pickYaw(sh.heading, this.yaw, y => {
+      const dx = Math.sin(y), dz = Math.cos(y), at = { x: c.x + dx * dist, y: -(c.z + dz * dist) }
+      if (a.len < 100 && (onLand(st, at) || blocksLine(st, at, { x: c.x, y: -c.z }))) return true
+      for (const [id, o] of this.actors) {
+        if (id === sh.id) continue
+        const ox = o.group.position.x - c.x, oz = o.group.position.z - c.z, along = ox * dx + oz * dz
+        if (along > a.beam && along < dist + o.len && Math.abs(ox * dz - oz * dx) < o.len * 0.55) return true
+      }
+      return false
+    })
+    if (yaw === null) return
+    if (this.director.request({ x: c.x, z: c.z, dist, yaw, pitch, lookY: a.len * 0.2 }, this.now(), this.compression)) this.shotOf = sh.id
+  }
+
+  /** zavolá `cb`, až žádný záběr neběží (hned, když žádný není) */
+  afterShot(cb: () => void): void {
+    if (!this.director.running) { cb(); return }
+    this.afterShotCb = cb
+    // skrytá karta nekreslí: na výsledek se nesmí čekat donekonečna
+    window.setTimeout(() => this.shotDone(), 6000)
+  }
+  private shotDone(): void { const cb = this.afterShotCb; this.afterShotCb = null; cb?.() }
+
+  /**
+   * Ťuknutí, klávesa nebo tažení záběr přeskočí. Gesto na mapě se přitom celé
+   * spolkne, jinak by na jeho konci hra zadala kurz do míst, kam hráč nemířil.
+   */
+  private bindSkip(): void {
+    const eaten = new Set<number>()
+    const stop = (e: Event): void => { e.stopImmediatePropagation() }
+    window.addEventListener('pointerdown', e => {
+      const on = this.director.active(this.now())
+      if (on) this.director.skip(this.now())
+      if (e.target !== this.canvas) return
+      if (on || eaten.size) { eaten.add(e.pointerId); stop(e) } else this.held.add(e.pointerId)
+    }, true)
+    window.addEventListener('pointermove', e => { if (eaten.has(e.pointerId)) stop(e) }, true)
+    for (const k of ['pointerup', 'pointercancel'] as const) window.addEventListener(k, e => {
+      this.held.delete(e.pointerId)
+      if (eaten.delete(e.pointerId)) stop(e)
+    }, true)
+    const skip = (): void => this.director.skip(this.now())
+    window.addEventListener('keydown', skip, true)
+    this.canvas.addEventListener('wheel', skip, { capture: true, passive: true })
   }
 
   start(): void {
@@ -664,7 +769,14 @@ export class Plot3D implements Renderer {
     this.storm += (storminess(st.wind.speed) - this.storm) * 0.02
     this.windV.set(Math.cos(st.wind.dir), 0, -Math.sin(st.wind.dir)).multiplyScalar(st.wind.speed)
     this.ocean.setWind(st.wind.speed, st.wind.dir, false)
-    this.syncShips(st, t, dt)
+    // čas pohledu stojí s hrou, po konci mise ale vraky doklesají
+    const run = this.compression > 0 || st.outcome !== 'running' ? dt : 0
+    this.syncShips(st, t, dt, run)
+    this.env ??= { ocean: this.ocean, fires: this.damage, wind: st.wind, cam: this.camera.position, sun: this.sky.uniforms.uSunDir.value, sunCol: this.sun.color }
+    this.env.wind = st.wind
+    this.wrecks.update(t, run, this.env)
+    this.damage.finish(t, this.ocean)
+    this.boarding.update(st, id => this.actors.get(id), t, run)
     this.updateCamera(st, dt)
     this.updateLight(t)
     this.syncBalls(st)
@@ -672,7 +784,7 @@ export class Plot3D implements Renderer {
     this.chart.update(st, {
       selected: this.selectedId, target: this.targetId, camera: this.camera, yaw: this.yaw, dist: this.dist, now: performance.now(),
       height: (x, z) => this.ocean!.height(x, z), at: id => { const a = this.actors.get(id); return a?.group.visible ? a.group.position : null },
-      w: this.canvas.clientWidth, h: this.canvas.clientHeight,
+      w: this.canvas.clientWidth, h: this.canvas.clientHeight, quiet: this.filming > 0.25,
     })
 
     const live = new Map<number, { x: number; z: number; dx: number; dz: number; v: number }>()
@@ -688,6 +800,9 @@ export class Plot3D implements Renderer {
     this.fx.update(t, this.windV, this.sky.uniforms.uSunDir.value, this.sun.color, this.sun.intensity * 0.32,
       this.ambient, this.sky.fog, this.fogFar(), this.camera)
     this.renderer.render(this.scene, this.camera)
+    // záběr si pohled jen půjčil; ovládání dál pracuje s tím, kam se díval hráč
+    if (this.filming > 0) { this.camTarget.x = this.own.x; this.camTarget.z = this.own.z; this.dist = this.own.dist; this.yaw = this.own.yaw }
+    else if (this.afterShotCb && !this.director.running) this.shotDone()
   }
 
   /**
@@ -764,7 +879,7 @@ export class Plot3D implements Renderer {
     this.scene.add(group)
     const L = Math.max(9, hitRadius(sh) * 1.7)
     if (classId !== sh.classId) preload(sh.classId)   // pravá podoba ať je po ruce, až maska spadne
-    return { group, model, stand, side: sh.side, classId, len: def?.len ?? L, beam: def?.beam ?? L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0, warming: false }
+    return { group, model, stand, side: sh.side, classId, len: def?.len ?? L, beam: def?.beam ?? L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0, wounds: new Wounds(), ghost: false, warming: false }
   }
 
   /** Přeloží shadery nového modelu mimo snímek; bez toho hra při každé nové lodi zamrzla. */
@@ -778,10 +893,16 @@ export class Plot3D implements Renderer {
     })
   }
 
-  private syncShips(st: SimState, t: number, dt: number): void {
+  private syncShips(st: SimState, t: number, dt: number, live: number): void {
     const seen = new Set<number>()
     const o = this.ocean!
     for (const sh of st.ships) {
+      if (sh.destroyed) {
+        // simulace ji vyřadila; kdo ji měl na očích, uvidí ji jít ke dnu
+        const a = this.actors.get(sh.id)
+        if (a && !a.ghost) { this.wrecks.begin(a, sh, SHIP_CLASSES[sh.classId]?.hullCode === 'FORT', t); this.actors.delete(sh.id); o.dropTrail(sh.id) }
+        continue
+      }
       const con = st.contacts.player.find(c => c.shipId === sh.id)
       if (sh.side !== 'player' && !con) continue          // neviditelné nepřátele nekreslíme
       seen.add(sh.id)
@@ -791,6 +912,7 @@ export class Plot3D implements Renderer {
       // stejné id, ale jiný trup — obojí se staví znovu
       if (a && (a.side !== sh.side || a.classId !== cls)) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
       if (!a) { a = this.newActor(sh, cls); this.actors.set(sh.id, a) }
+      a.ghost = sh.side !== 'player' && !!con?.memory
       if (a.stand && a.model?.ready && !a.warming) this.warm(a)
       const p = con?.memory ? con.pos : this.rpos(sh)
       const x = p.x, z = -p.y, hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading)
@@ -814,9 +936,10 @@ export class Plot3D implements Renderer {
       }
       a.group.position.set(x, a.y, z)
       a.group.rotation.set(a.roll + a.kick, sh.heading, a.pitch, 'YXZ')
-      a.group.visible = !sh.destroyed
-      if (sh.destroyed) { o.dropTrail(sh.id); continue }
-      a.model?.update(sh, wind, t, dt, this.camera.position.distanceTo(a.group.position), this.sky!.uniforms.uSunDir.value, this.sun.color)
+      a.group.updateMatrixWorld()
+      const far = this.camera.position.distanceTo(a.group.position)
+      a.model?.update(sh, wind, t, dt, far, this.sky!.uniforms.uSunDir.value, this.sun.color, this.colours(sh, cls))
+      this.damage.update(sh, a, t, live, far)
       const sails = a.stand?.userData.sails as THREE.Mesh[] | undefined
       if (sails) for (const s of sails) s.visible = sh.sailsUp && !sh.surrendered
     }
@@ -830,7 +953,8 @@ export class Plot3D implements Renderer {
   private syncTactics(st: SimState): void {
     const find = (id: number | null): ShipState | undefined =>
       id === null ? undefined : st.ships.find(s => s.id === id && !s.destroyed && this.actors.get(s.id)?.group.visible)
-    const own = find(this.selectedId), tgt = find(this.targetId)
+    const quiet = this.filming > 0.25
+    const own = quiet ? undefined : find(this.selectedId), tgt = quiet ? undefined : find(this.targetId)
     const con = tgt && st.contacts.player.find(c => c.shipId === tgt.id)
     const at = (s: ShipState): THREE.Vector3 => this.actors.get(s.id)!.group.position
     const mine = own?.side === 'player' ? own : undefined
@@ -868,13 +992,24 @@ export class Plot3D implements Renderer {
         this.camTarget.z += (p.z - this.camTarget.z) * k
       }
     }
-    const pitch = this.pitch(), cp = Math.cos(pitch)
+    // zblízka se míří na plachty, zdálky na hladinu
+    const o = this.pose
+    o.x = this.camTarget.x; o.z = this.camTarget.z; o.dist = this.dist; o.yaw = this.yaw; o.pitch = this.pitch(); o.lookY = 18 * Math.max(0, 1 - this.dist / 700)
+    const at = this.shotOf !== null ? this.wrecks.at(this.shotOf) ?? this.actors.get(this.shotOf)?.group.position : null
+    if (at) this.director.aim(at.x, at.z)
+    if (this.compression > MAX_COMPRESSION) this.director.skip(this.now())
+    this.filming = this.director.apply(o, this.now())
+    if (this.filming > 0) {
+      // zbytek snímku (stíny, pěna, růžice) počítá s pohledem záběru, na konci se vrátí
+      this.own.x = this.camTarget.x; this.own.z = this.camTarget.z; this.own.dist = this.dist; this.own.yaw = this.yaw
+      this.camTarget.x = o.x; this.camTarget.z = o.z; this.dist = o.dist; this.yaw = o.yaw
+    } else if (!this.director.running) this.shotOf = null
+    const cp = Math.cos(o.pitch)
     this.camera.position.set(
       this.camTarget.x + cp * Math.sin(this.yaw) * this.dist,
-      Math.max(5, Math.sin(pitch) * this.dist),
+      Math.max(5, Math.sin(o.pitch) * this.dist),
       this.camTarget.z + cp * Math.cos(this.yaw) * this.dist)
-    // zblízka se míří na plachty, zdálky na hladinu
-    this.camera.lookAt(this.camTarget.x, 18 * Math.max(0, 1 - this.dist / 700), this.camTarget.z)
+    this.camera.lookAt(this.camTarget.x, o.lookY, this.camTarget.z)
     this.camera.updateMatrixWorld()
   }
 
