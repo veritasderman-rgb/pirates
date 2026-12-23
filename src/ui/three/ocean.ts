@@ -85,12 +85,15 @@ export class Ocean {
     Object.assign(this.u, { uHorizon: sky.uHorizon, uZenith: sky.uZenith, uSunCol: sky.uSunCol, uSunDir: sky.uSunDir, uStorm: sky.uStorm })
 
     this.mesh = new THREE.Mesh(polarGrid(detail === 'high' ? 170 : 96, detail === 'high' ? 200 : 112), new THREE.ShaderMaterial({
-      uniforms: this.u, lights: true,
+      uniforms: this.u, lights: true, defines: detail === 'low' ? { LOW: 1 } : {},
       vertexShader: /* glsl */`
         #include <common>
         #include <shadowmap_pars_vertex>
         ${WAVE_GLSL}
         varying vec2 vP; varying vec3 vW;
+        #ifdef LOW
+        varying vec4 vSl;                                // sklon vln, zpěnění hřebene, výška
+        #endif
         void main() {
           vec2 p = position.xz + modelMatrix[3].xz;
           float far = length(position.xz) * 0.034;         // rozteč mřížky roste od středu
@@ -98,6 +101,17 @@ export class Ocean {
           vP = p;
           vec4 worldPosition = vec4(p.x + o.x, o.y, p.y + o.z, 1.0);
           vW = worldPosition.xyz;
+          #ifdef LOW
+          // telefon: vlny se počítají ve vrcholech, ne v každém bodě obrazu
+          float cd = distance(cameraPosition, worldPosition.xyz);
+          vSl = vec4(0.0);
+          for (int i = 0; i < 5; i++) {
+            vec4 w = uWave[i]; float a = w.w * uSwell, ph = w.z * dot(w.xy, p) - sqrt(9.81 * w.z) * uTime;
+            float fade = (1.0 - smoothstep(0.004, 0.02, w.z * cd * 0.00035)) * (1.0 - smoothstep(0.35, 1.0, far * w.z));
+            vSl.xy += w.xy * (w.z * a * cos(ph)) * fade;
+            vSl.z += w.z * a * sin(ph) * fade; vSl.w += a * sin(ph);
+          }
+          #endif
           vec3 transformedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
           #include <shadowmap_vertex>
           gl_Position = projectionMatrix * viewMatrix * worldPosition;
@@ -115,12 +129,18 @@ export class Ocean {
         uniform vec3 uFoamBox, uFogCol; uniform vec4 uShallowBox;
         uniform vec2 uWindXZ; uniform vec4 uOwn, uOwnDir, uTgt;
         varying vec2 vP; varying vec3 vW;
+        #ifdef LOW
+        varying vec4 vSl;
+        #endif
 
         float line(float d, float w) { float f = fwidth(d); return 1.0 - smoothstep(w, w + f * 1.1 + 0.03, abs(d)); }
 
         void main() {
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
           // normála vln + drobné čeření; v dálce se čeření ztrácí do drsnosti
+          #ifdef LOW
+          vec2 slope = vSl.xy; float jac = vSl.z, h = vSl.w;
+          #else
           vec2 slope = vec2(0.0); float jac = 0.0, h = 0.0;
           for (int i = 0; i < ${N}; i++) {
             vec4 w = uWave[i]; float a = w.w * uSwell;
@@ -129,6 +149,7 @@ export class Ocean {
             slope += w.xy * (w.z * a * cos(ph)) * fade;
             jac += w.z * a * sin(ph) * fade; h += a * sin(ph);
           }
+          #endif
           vec2 wd = uWindXZ;
           vec4 n1 = texture2D(uNoise, vP * 0.021 - wd * uTime * 0.030);
           vec4 n2 = texture2D(uNoise, vP.yx * 0.063 + vec2(wd.y, -wd.x) * uTime * 0.022 - wd.yx * uTime * 0.05);
@@ -172,14 +193,17 @@ export class Ocean {
           float surf = sh2.g * (0.55 + 0.45 * sin(uTime * 0.9 + n3.r * 14.0));
           float amount = clamp(max(max(crest * 0.85, wake), surf), 0.0, 1.0);
           float foam = smoothstep(1.0 - amount, 1.32 - amount * 0.75, cells + amount * 0.18) * step(0.02, amount);
+          #ifndef LOW
           vec2 al = vec2(dot(vP, wd), dot(vP, vec2(-wd.y, wd.x)));
           float streak = texture2D(uNoise, vec2(al.x * 0.0028 - uTime * 0.012, al.y * 0.026)).a;
           foam = max(foam, smoothstep(0.70, 1.0, streak) * smoothstep(0.52, 0.80, cells) * smoothstep(0.46, 0.66, n3.r) * uGust * uGust * 0.55 / (1.0 + dist * 0.003));
+          #endif
           col = mix(col, (vec3(0.80, 0.87, 0.88) * light + uSunCol * 0.06) * mix(1.0, 0.75, uStorm), foam * 0.86);
 
           // taktika na hladině
           if (uOwn.w > 0.0) {
             vec2 d = vP - uOwn.xy; float r = length(d);
+            if (r < uOwn.w * 1.03) {
             float ang = atan(-d.y, d.x) - uOwnDir.x;
             ang = atan(sin(ang), cos(ang));                 // 0 = příď, + = levobok
             float side = step(0.0, ang);
@@ -193,6 +217,7 @@ export class Ocean {
             float circ = line(r - uOwn.w, 0.5);
             col = mix(col, cReady, clamp(ray * 0.22 + circ * mix(0.12, 0.42, 1.0 - smoothstep(1.085, 1.1, off)), 0.0, 0.8));
             col = mix(col, vec3(0.35, 0.85, 0.92), line(r - uOwn.z * 1.45, 0.08) * 0.34);
+            }
           }
           if (uTgt.z > 0.0) {
             vec2 d = vP - uTgt.xy; float r = length(d);

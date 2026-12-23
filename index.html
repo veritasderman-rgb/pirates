@@ -21,7 +21,10 @@
   <meta name="twitter:image" content="https://pirates-alpha.vercel.app/img/scene-frigate-duel.jpg" />
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #0a2630; color: #cfeef2;
-      font-family: "Consolas", "Menlo", monospace; overflow: hidden; touch-action: manipulation; }
+      font-family: "Consolas", "Menlo", monospace; overflow: hidden; touch-action: manipulation;
+      overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+    /* stránka se pod prstem nesmí posouvat ani odskakovat (iOS) */
+    body { position: fixed; inset: 0; }
     #app { position: relative; height: 100vh; height: 100dvh; }
     #plot-container { position: absolute; inset: 0; }
     #plot { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
@@ -288,7 +291,7 @@
     #mh-top > * { pointer-events: auto; }
     .mh-play { width: 44px; height: 34px; font-size: 15px; background: rgba(12,40,48,.85);
       border: 1px solid #2b4a52; border-radius: 7px; color: #cfe6ec; }
-    .mh-time { color: #cfe6ec; font-size: 13px; }
+    .mh-time { color: #cfe6ec; font-size: 13px; min-width: 38px; font-variant-numeric: tabular-nums; }
     .mh-spd { display: inline-flex; gap: 3px; }
     .mh-sp { width: 30px; height: 28px; font-size: 11px; background: rgba(12,40,48,.85);
       border: 1px solid #2b4a52; border-radius: 5px; color: #9fb8bf; }
@@ -296,8 +299,8 @@
     .mh-wind { display: inline-flex; align-items: center; gap: 2px; }
     .mh-wind-c { fill: rgba(10,40,50,.6); stroke: #3a6b78; stroke-width: 1.5; }
     .mh-wind-a { fill: #7fd0e0; }
-    .mh-wind-kn { color: #9fb8bf; font-size: 11px; }
-    .mh-objs { margin-left: auto; max-width: 42%; text-align: right; }
+    .mh-wind-kn { color: #9fb8bf; font-size: 11px; min-width: 16px; }
+    .mh-objs { margin-left: auto; flex: 1 1 0; min-width: 0; text-align: right; }
     .mh-obj { font-size: 9.5px; color: #9fb8bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mh-obj.done { color: #6fd06a; } .mh-obj.failed { color: #e0603a; }
     /* vlastní loď — barevné pipy (top-left) */
@@ -331,7 +334,7 @@
     /* palcová lišta akcí */
     #mh-actions { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 4px; justify-content: center;
       padding: 6px 6px calc(env(safe-area-inset-bottom, 0px) + 6px); pointer-events: none; }
-    .mh-btn { pointer-events: auto; flex: 1; max-width: 76px; min-height: 54px; display: flex; flex-direction: column;
+    .mh-btn { pointer-events: auto; flex: 1 1 0; min-width: 0; padding: 1px 0; max-width: 76px; min-height: 54px; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 2px; background: rgba(12,40,48,.85);
       border: 1px solid #2b4a52; border-radius: 8px; color: #cfe6ec; }
     .mh-btn.on { background: #2a6b78; border-color: #4fd0e0; }

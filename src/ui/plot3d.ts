@@ -18,6 +18,7 @@ import { Ocean } from './three/ocean'
 import { Kind, Particles } from './three/particles'
 import { MODELS, preload, ShipModel } from './three/ship-model'
 import { deviceTier } from './mobile'
+import { SimView } from './sim-view'
 
 const DIST_MIN = 45, DIST_MAX = 4200
 
@@ -34,7 +35,7 @@ function pickQuality(): Quality {
   const dpr = window.devicePixelRatio || 1
   const low = q === 'low' || (q !== 'high' && deviceTier() === 'phone')
   return low
-    ? { ratio: Math.min(1.5, dpr), shadows: false, water: 'low', lod: 70, smoke: 0.55, locked: q !== null }
+    ? { ratio: Math.min(1.25, dpr), shadows: false, water: 'low', lod: 70, smoke: 0.55, locked: q !== null }
     : { ratio: Math.min(2, dpr), shadows: true, water: 'high', lod: 190, smoke: 1, locked: q !== null }
 }
 
@@ -45,6 +46,8 @@ interface Actor {
   pitch: number; roll: number; y: number
   /** zákmit trupu po vlastní salvě (rad, rad/s) */
   kick: number; kickV: number
+  /** shadery modelu se překládají stranou, do té doby je vidět zástupná loď */
+  warming: boolean
 }
 
 export class Plot3D implements Renderer {
@@ -66,8 +69,7 @@ export class Plot3D implements Renderer {
   private camTarget = new THREE.Vector3()
   private followId: number | null = null
   private userPanned = false
-  private snapT = 0
-  private exSim = 0
+  private view = new SimView()
   private raf = 0
   private t0 = performance.now()
   private lastT = 0
@@ -92,8 +94,14 @@ export class Plot3D implements Renderer {
   private ballOff = new Map<number, { x: number; z: number; t: number; delay: number }>()
   private seenBalls = new Set<number>()
 
-  private slow = 0
   private frames = 0
+  private spent = 0
+  private worst = 0
+  /** nejkratší rozestup snímků (ms): kdo neudrží 60, jede rovnoměrně 30 */
+  private pace = 0
+  private lastDraw = 0
+  private calmSince = 0
+  private meter: HTMLElement | null = null
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -110,6 +118,8 @@ export class Plot3D implements Renderer {
     this.sun.shadow.normalBias = 0.12
     this.scene.add(this.sun, this.sun.target, this.hemi, this.muzzle)
 
+    // šikmé vyhlazení textury čte každý bod vody až 4×; telefon si vystačí bez něj
+    if (this.q.water === 'low') this.noise.anisotropy = 1
     this.fx = new Particles(this.q.water === 'high' ? 5000 : 2200, this.noise)
     this.scene.add(this.fx.mesh)
     this.shot = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5, metalness: 0.4 }), 256)
@@ -121,7 +131,12 @@ export class Plot3D implements Renderer {
     this.resize()
     // na výšku drženém telefonu začni dál, ať se loď vejde celá
     this.dist *= Math.min(2, Math.max(1, 1.05 / this.camera.aspect))
-    window.addEventListener('resize', () => this.resize())
+    window.addEventListener('resize', () => { this.resize(); this.calmSince = 0 })
+    if (new URLSearchParams(location.search).has('fps')) {
+      this.meter = document.createElement('div')
+      this.meter.style.cssText = 'position:fixed;left:6px;top:50%;z-index:60;pointer-events:none;font:11px monospace;white-space:pre;color:#fff;background:#000a;padding:4px 6px'
+      document.body.appendChild(this.meter)
+    }
     this.bindInput()
   }
 
@@ -291,7 +306,7 @@ export class Plot3D implements Renderer {
       if (n >= 256) break
       // k cíli se salva sbíhá jen zčásti, ať nedopadne do jednoho místa
       const w = off ? Math.max(0.35, 1 - age / 1.6) : 0
-      const r = this.rpos(b)
+      const r = this.view.ball(b)
       p.set(r.x + (off?.x ?? 0) * w, Math.min(4.2, 0.2 + b.range * 0.028), -r.y + (off?.z ?? 0) * w)
       dir.set(b.vel.x, 0, -b.vel.y).normalize()
       q.setFromUnitVectors(X, dir)
@@ -330,14 +345,15 @@ export class Plot3D implements Renderer {
 
   // ---------- world (x,y sever) → three (x,0,-y) ----------
   private w3(p: Vec2, y = 0): THREE.Vector3 { return new THREE.Vector3(p.x, y, -p.y) }
-  private rpos(o: { pos: Vec2; vel: Vec2 }): Vec2 {
-    return { x: o.pos.x + o.vel.x * this.exSim, y: o.pos.y + o.vel.y * this.exSim }
-  }
+  /** poloha lodi — `this.state` už ji nese plynulou (viz SimView) */
+  private rpos(o: { pos: Vec2 }): Vec2 { return o.pos }
 
   // ---------- Renderer API ----------
   setState(state: SimState): void {
-    this.state = state
-    this.snapT = performance.now()
+    const now = performance.now()
+    if (this.state && this.state.scenarioId !== state.scenarioId) this.calmSince = 0
+    this.view.push(state, this.compression || 0, now)
+    this.state = this.view.at(this.compression || 0, now)
     if (this.followId === null) {
       const own = state.ships.find(s => s.side === 'player' && !s.destroyed)
       if (own) { this.followId = own.id; this.selectedId = own.id; this.camTarget.copy(this.w3(own.pos)) }
@@ -353,10 +369,27 @@ export class Plot3D implements Renderer {
   }
 
   start(): void {
-    const loop = (): void => { this.render(); this.raf = requestAnimationFrame(loop) }
+    const loop = (): void => {
+      this.raf = requestAnimationFrame(loop)
+      const now = performance.now()
+      if (now - this.lastDraw < this.pace - 4 || this.covered(now)) return
+      this.lastDraw = now
+      this.render()
+    }
     this.raf = requestAnimationFrame(loop)
   }
   stop(): void { cancelAnimationFrame(this.raf) }
+
+  /**
+   * Pod otevřeným oknem (briefing, mapa kampaně, výsledek) scéna po načtení
+   * zamrzne: hra stejně stojí a menu dostane celý výkon telefonu.
+   */
+  private covered(now: number): boolean {
+    if (!document.querySelector('.overlay, .entry, .intro')) { this.calmSince = 0; return false }
+    if (!this.ocean || [...this.actors.values()].some(a => a.model && a.stand)) { this.calmSince = 0; return false }
+    if (!this.calmSince) this.calmSince = now
+    return now - this.calmSince > 600
+  }
   follow(id: number | null): void { this.followId = id; this.userPanned = false }
 
   zoomStep(factor: number): void {
@@ -601,10 +634,8 @@ export class Plot3D implements Renderer {
 
   // ---------- render loop ----------
   private render(): void {
-    const st = this.state
+    const st = this.state = this.view.at(this.compression || 0, performance.now())
     if (!st || !this.ocean || !this.sky) return
-    const ms = performance.now()
-    this.exSim = Math.min((ms - this.snapT) / 1000 * (this.compression || 0), 2.0)
     const t = this.now(), dt = Math.min(0.1, t - this.lastT)
     this.adapt(t - this.lastT)
     this.lastT = t
@@ -613,7 +644,7 @@ export class Plot3D implements Renderer {
     this.windV.set(Math.cos(st.wind.dir), 0, -Math.sin(st.wind.dir)).multiplyScalar(st.wind.speed)
     this.ocean.setWind(st.wind.speed, st.wind.dir, false)
     this.syncShips(st, t, dt)
-    this.updateCamera(st)
+    this.updateCamera(st, dt)
     this.updateLight(t)
     this.syncBalls(st)
     this.syncTactics(st)
@@ -633,17 +664,26 @@ export class Plot3D implements Renderer {
     this.renderer.render(this.scene, this.camera)
   }
 
-  /** Nestíhá-li zařízení, ubere se rozlišení a pak stíny (jen dolů, ať obraz nepulzuje). */
+  /**
+   * Nestíhá-li zařízení, přejde nejdřív na rovnoměrných 30 snímků (kolísání
+   * mezi 30 a 60 vypadá hůř než stálých 30), pak ubírá rozlišení a stíny. Jen
+   * dolů, ať obraz nepulzuje.
+   */
   private adapt(frame: number): void {
-    if (this.q.locked || document.hidden || frame > 0.5) return
-    this.frames++
-    if (frame > 1 / 27) this.slow++
-    if (this.frames < 90) return
-    if (this.slow > 50) {
-      if (this.q.ratio > 1) { this.q.ratio = Math.max(1, this.q.ratio - 0.5); this.renderer.setPixelRatio(this.q.ratio); this.resize() }
-      else if (this.q.shadows) { this.q.shadows = false; this.sun.castShadow = false }
+    if (document.hidden || frame > 0.5) return
+    this.frames++; this.spent += frame; this.worst = Math.max(this.worst, frame)
+    if (this.frames < 75) return
+    const mean = this.spent / this.frames * 1000
+    if (this.meter) {
+      const i = this.renderer.info.render
+      this.meter.textContent = `${Math.round(1000 / mean)} fps${this.pace ? ' (strop 30)' : ''}\nnejhorší ${Math.round(this.worst * 1000)} ms\nrozlišení ×${this.q.ratio}\n${i.calls} volání, ${Math.round(i.triangles / 1000)} tis. △`
     }
-    this.frames = this.slow = 0
+    if (!this.pace) { if (mean > 20) this.pace = 1000 / 30 }
+    else if (mean > 38 && !this.q.locked) {
+      if (this.q.shadows) { this.q.shadows = false; this.sun.castShadow = false }
+      else if (this.q.ratio > 0.75) { this.q.ratio = Math.max(0.75, this.q.ratio - 0.25); this.renderer.setPixelRatio(this.q.ratio); this.resize() }
+    }
+    this.frames = this.spent = this.worst = 0
   }
 
   private fogFar(): number { return 6500 - this.storm * 3300 }
@@ -698,7 +738,18 @@ export class Plot3D implements Renderer {
     this.scene.add(group)
     const L = Math.max(9, hitRadius(sh) * 1.7)
     if (classId !== sh.classId) preload(sh.classId)   // pravá podoba ať je po ruce, až maska spadne
-    return { group, model, stand, side: sh.side, classId, len: def?.len ?? L, beam: def?.beam ?? L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
+    return { group, model, stand, side: sh.side, classId, len: def?.len ?? L, beam: def?.beam ?? L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0, warming: false }
+  }
+
+  /** Přeloží shadery nového modelu mimo snímek; bez toho hra při každé nové lodi zamrzla. */
+  private warm(a: Actor): void {
+    a.warming = true
+    const g = a.model!.group
+    g.visible = false
+    void this.renderer.compileAsync(g, this.camera, this.scene).catch(() => undefined).then(() => {
+      g.visible = true
+      if (a.stand) { a.group.remove(a.stand); a.stand = null }
+    })
   }
 
   private syncShips(st: SimState, t: number, dt: number): void {
@@ -714,7 +765,7 @@ export class Plot3D implements Renderer {
       // stejné id, ale jiný trup — obojí se staví znovu
       if (a && (a.side !== sh.side || a.classId !== cls)) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
       if (!a) { a = this.newActor(sh, cls); this.actors.set(sh.id, a) }
-      if (a.stand && a.model?.ready) { a.group.remove(a.stand); a.stand = null }
+      if (a.stand && a.model?.ready && !a.warming) this.warm(a)
       const p = con?.memory ? con.pos : this.rpos(sh)
       const x = p.x, z = -p.y, hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading)
       const L = a.len * 0.36, B = a.beam * 0.42
@@ -772,13 +823,15 @@ export class Plot3D implements Renderer {
     })
   }
 
-  private updateCamera(st: SimState): void {
+  private updateCamera(st: SimState, dt: number): void {
     if (this.followId !== null && !this.userPanned) {
       const f = st.ships.find(s => s.id === this.followId)
       if (f) {
         const p = this.w3(this.rpos(f))
-        this.camTarget.x += (p.x - this.camTarget.x) * 0.16
-        this.camTarget.z += (p.z - this.camTarget.z) * 0.16
+        // dojezd podle času, ne podle snímků, ať kamera nejede trhaně při kolísavém fps
+        const k = 1 - Math.exp(-dt * 10)
+        this.camTarget.x += (p.x - this.camTarget.x) * k
+        this.camTarget.z += (p.z - this.camTarget.z) * k
       }
     }
     const pitch = this.pitch(), cp = Math.cos(pitch)

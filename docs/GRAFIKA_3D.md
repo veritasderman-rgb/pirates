@@ -74,3 +74,11 @@ Rozhoduje `faction()` v `ship-model.ts`; piráti jsou v simulaci nepřítel, poz
 | Kupci | holé dřevo | režné | bez ozdob |
 
 Barvy jsou v `LIVERY`; `tools/blender/nahled.py` má jejich kopii pro rendery.
+
+## Plynulost
+
+- Svět se v simulaci hýbe jen 4× za sekundu. Oba pohledy proto kreslí lodě přes `src/ui/sim-view.ts`, který má vlastní hodiny a polohu plynule mísí mezi dvěma kroky. Pozici nikdy nepočítej od posledního snapshotu, loď by cukala.
+- HUD přepisuj přes `put()` z `src/ui/dom.ts`; stejný obsah se znovu nestaví.
+- Pod otevřeným oknem (briefing, mapa, výsledek) se 3D po načtení zastaví.
+- Kdo neudrží 60 snímků, jede rovnoměrných 30. Teprve pak klesá rozlišení.
+- `?fps=1` ukáže počet snímků, nejhorší snímek a rozlišení přímo na telefonu.

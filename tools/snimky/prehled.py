@@ -50,7 +50,7 @@ async def prehled(b, cil: str) -> None:
     pg = await b.new_page(viewport={'width': W, 'height': H}); pg.on('pageerror', lambda e: print('chyba:', e))
     await pg.goto('http://localhost:5199/tools/snimky/index.html?q=high&mise=mission10'); await pg.wait_for_function('window.film')
     await pg.evaluate(f'{PRIPRAVA}({[list(q[:2]) for q in LODE]})'); await pg.evaluate('for (let i = 0; i < 6; i++) film.frame(.1)')
-    await pg.wait_for_function('film.ready()', polling=500, timeout=180000); await pg.evaluate('for (let i = 0; i < 30; i++) film.frame(.1)')
+    await pg.wait_for_function('(film.frame(.001), film.ready())', polling=500, timeout=180000); await pg.evaluate('for (let i = 0; i < 30; i++) film.frame(.1)')
     sir = 2300; platno = []; pismo = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 20); i = 0
     for rada in RADY:
         m = rada[0][5]; s = sum(q[3 + 1] * (1 / 3 if q[0].startswith('fort') else 1) for q in rada); k = sir / s; pas = Image.new('RGB', (sir, int(m * k))); x = 0

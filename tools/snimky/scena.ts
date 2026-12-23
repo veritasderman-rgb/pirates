@@ -15,7 +15,7 @@ type Order = import('../../src/sim/types').Order
 const q = new URLSearchParams(location.search)
 const st = sim.create(structuredClone(SCENARIOS[q.get('mise') ?? 'mission03']))
 const plot = new Plot3D(document.getElementById('c') as HTMLCanvasElement)
-const p = plot as unknown as { render(): void; dist: number; yaw: number; pitchOff: number; actors: Map<number, { model: { ready: boolean } | null }>; camTarget: { x: number; z: number }; userPanned: boolean; renderer: { info: { render: { calls: number; triangles: number } } } }
+const p = plot as unknown as { render(): void; dist: number; yaw: number; pitchOff: number; actors: Map<number, { stand: unknown; model: { ready: boolean } | null }>; camTarget: { x: number; z: number }; userPanned: boolean; renderer: { info: { render: { calls: number; triangles: number } } } }
 let acc = 0
 
 const send = (): void => { plot.setState(structuredClone(st)); st.events.length = 0 }
@@ -38,7 +38,7 @@ send()
   look(x: number, y: number) { p.userPanned = true; p.camTarget.x = x; p.camTarget.z = -y },
   target(id: number | null) { plot.targetId = id },
   select(id: number | null) { plot.selectedId = id },
-  ready: () => p.actors.size > 0 && [...p.actors.values()].every(a => !a.model || a.model.ready),
+  ready: () => p.actors.size > 0 && [...p.actors.values()].every(a => !a.model || !a.stand),
   plot: p,
   info: () => ({ ...p.renderer.info.render }),
 }
