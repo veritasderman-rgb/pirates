@@ -69,6 +69,7 @@ export function verdict(state: SimState, f: DebriefFacts = factsOf(state)): Line
     if (!out.length) add(1, '{h} hits out of {n} shots were enough.', { h: hits, n: shots })
   } else {
     if (s.aground >= 0.15) add(3, 'The rocks took {p} % of your hull. Steer round the shoals in several short legs and leave them a wider berth.', { p: Math.round(s.aground * 100) })
+    if (s.salvos === 0 && s.fightTime >= 30) add(5, 'Your broadsides never fired. Bring the enemy onto your beam and give the order, or let AUTO fire for you.')
     if (f.fate === 'afloat') {
       if (CHASES.has(state.scenarioId)) add(4, 'Your ship was fit to fight, but the prey got away. Cut across her course instead of following her wake, and fire chain shot at her sails first.')
       else if (state.scenarioId === 'mission02') add(4, 'Your ship was fit to fight, but the convoy was gone. Stay between the merchantmen and the pirates and take the nearest attacker first.')
