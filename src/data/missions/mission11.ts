@@ -41,10 +41,10 @@ export const mission11: Scenario = {
     { classId: 'frigate-albion', side: 'player', name: 'HMS Valour', pos: { x: -800, y: 1800 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'brig-albion', side: 'player', name: 'HMS Goshawk', pos: { x: -800, y: -1800 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'chain', engaged: false } },
     { classId: 'fort-coastal', side: 'enemy', name: 'Fortress of Cádiz', pos: { x: 3300, y: 300 }, vel: { x: 0, y: 0 }, heading: Math.PI / 2, doctrine: 'fort', sailsUp: false, trim: 0 },
-    { classId: 'flagship-castilla', side: 'enemy', name: 'Corona', pos: { x: 5000, y: 0 }, vel: { x: -1, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false }, desc: 'The flagship of Don Cristóbal de Vega — his floating throne and his last card.' },
-    { classId: 'liner-castilla', side: 'enemy', name: 'Invencible', pos: { x: 4600, y: -1400 }, vel: { x: -1, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Furia', pos: { x: 4400, y: 1600 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Ira', pos: { x: 4800, y: -400 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'flagship-castilla', side: 'enemy', name: 'Corona', hullMax: 607, mods: { gun: 1.4 }, pos: { x: 5000, y: 0 }, vel: { x: -1, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false }, desc: 'The flagship of Don Cristóbal de Vega — his floating throne and his last card.' },
+    { classId: 'liner-castilla', side: 'enemy', name: 'Invencible', hullMax: 502, mods: { gun: 1.4 }, pos: { x: 4600, y: -1400 }, vel: { x: -1, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Furia', hullMax: 238, mods: { gun: 1.4 }, pos: { x: 4400, y: 1600 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Ira', hullMax: 238, mods: { gun: 1.4 }, pos: { x: 4800, y: -400 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     // 6. spojenec (id 11, na konci pole — neposouvá id nepřátel v triggerech)
     { classId: 'frigate-albion', side: 'player', name: 'HMS Dauntless', pos: { x: -900, y: 400 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
   ],
@@ -58,6 +58,12 @@ export const mission11: Scenario = {
     { id: 'trg-brief', once: true, conditions: [{ kind: 'time', t: 4 }], actions: [{ kind: 'comm', speaker: 'agent', text: 'Don Cristóbal de Vega: "So you came all this way after all, captain. Admirable. But Corona will not kneel before a handful of hulls. Halcyon shall know a new master — and it will not be your crown."' }] },
     { id: 'trg-tactic', once: true, conditions: [{ kind: 'time', t: 25 }], actions: [{ kind: 'comm', speaker: 'mate', text: 'Rusk: "Corona has more guns than both our ships of the line together. We can\'t let her concentrate her fire — Valiant to port, us to starboard, the frigates rake her stern. We hem her in against Sentinel Rock."' }] },
     { id: 'trg-corona-half', once: true, conditions: [{ kind: 'hullBelow', shipId: CORONA, fraction: 0.5 }], actions: [{ kind: 'comm', speaker: 'agent', text: 'Don Cristóbal de Vega: "Impossible… Corona is bleeding? Keep firing, you cowards! For the silver and the crown!"' }] },
+    // elita Castilly: děla i trupy nad běžný stav třídy (viz mods, hullMax).
+    // Eskadra drží rejdu a vypluje, až se Sovereign přiblíží — bitvu začíná hráč
+    { id: 'trg-sortie', once: true, conditions: [{ kind: 'distanceBelow', shipA: SOVEREIGN, shipB: CORONA, distance: 3600 }], actions: [
+      { kind: 'setDoctrine', shipId: CORONA, doctrine: 'attack' }, { kind: 'setDoctrine', shipId: 8, doctrine: 'attack' },
+      { kind: 'setDoctrine', shipId: 9, doctrine: 'attack' }, { kind: 'setDoctrine', shipId: 10, doctrine: 'attack' },
+    ] },
     // castillská flotila (bez Corony)
     { id: 'c8a', once: true, conditions: [{ kind: 'shipDestroyed', shipId: 8 }], actions: [{ kind: 'setFlag', flag: 'c8' }] },
     { id: 'c8b', once: true, conditions: [{ kind: 'shipSurrendered', shipId: 8 }], actions: [{ kind: 'setFlag', flag: 'c8' }] },

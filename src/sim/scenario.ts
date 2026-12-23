@@ -33,8 +33,9 @@ export function spawnShip(state: SimState, spec: ShipSpec): ShipState {
     nav: spec.nav ?? null,
     tack: spec.tack ?? 1,
     subsystems: spec.subsystems ? { ...fullSubsystems(), ...spec.subsystems } : fullSubsystems(),
-    hull: spec.hull ?? def.hullPoints,
-    hullMax: def.hullPoints,
+    // mise smí postavit slabší (podstavěnou, nedovybavenou) loď téže třídy
+    hull: spec.hull ?? spec.hullMax ?? def.hullPoints,
+    hullMax: spec.hullMax ?? def.hullPoints,
     ammo: spec.ammo ?? def.gunsPerBroadside * 24,
     morale: spec.morale ?? 1,
     reloadPort: 0,
@@ -49,6 +50,7 @@ export function spawnShip(state: SimState, spec: ShipSpec): ShipState {
     doctrine: spec.doctrine ?? 'attack',
     fireControl: spec.fireControl ?? { mode: 'hold', shot: 'round', engaged: false },
     lastSurrenderDemandAt: -1e9,
+    mods: spec.mods,
     desc: spec.desc,
     disguise: spec.disguise,
   }
@@ -102,7 +104,7 @@ function condMet(state: SimState, c: TriggerCondition): boolean {
     case 'hullBelow': {
       const s = shipById(state, c.shipId ?? -1)
       if (!s || s.destroyed) return false
-      const hp = SHIP_CLASSES[s.classId]?.hullPoints ?? 100
+      const hp = s.hullMax ?? SHIP_CLASSES[s.classId]?.hullPoints ?? 100
       return s.hull < (c.fraction ?? 0.5) * hp
     }
     default: return false

@@ -10,9 +10,16 @@ import { hostileTo } from './util'
 
 const estPos = (c: Contact): Vec2 => add(c.pos, scale(c.vel, c.age))
 
-function nearestHostile(state: ShipState, contacts: Contact[], side: SimState['ships'][0]['side']): { c: Contact; d: number } | null {
+const isFort = (c: Contact): boolean => SHIP_CLASSES[c.classGuess]?.hullCode === 'FORT'
+
+/**
+ * Nejbližší nepřítel. Útočící loď si pevnost vybere, až když nezbývá nic
+ * jiného: zdi salvy spolknou a žádná mise zničení baterie nechce.
+ */
+function nearestHostile(state: ShipState, contacts: Contact[], skipForts: boolean): { c: Contact; d: number } | null {
   let best: { c: Contact; d: number } | null = null
-  for (const c of contacts) {
+  const pool = skipForts && contacts.some(c => !isFort(c)) ? contacts.filter(c => !isFort(c)) : contacts
+  for (const c of pool) {
     const d = dist(state.pos, estPos(c))
     if (!best || d < best.d) best = { c, d }
   }
@@ -27,7 +34,8 @@ export function collectAIOrders(state: SimState): Order[] {
     if (doc === 'player' || doc === 'surrendered') continue
 
     const contacts = state.contacts[ship.side] ?? []
-    const near = nearestHostile(ship, contacts, ship.side)
+    const flees = doc === 'runner' || doc === 'merchant' || doc === 'freighter'
+    const near = nearestHostile(ship, contacts, !flees)
 
     switch (doc) {
       case 'buoy':
@@ -39,7 +47,8 @@ export function collectAIOrders(state: SimState): Order[] {
         // pluje svůj nastavený kurz a nevšímá si nepřítele (kurýr, doprava) —
         // nezahazuje nav, takže termín/úniková podmínka scénáře drží
         if (!ship.sailsUp) orders.push({ kind: 'setSails', shipId: ship.id, on: true })
-        if (ship.trim < 1) orders.push({ kind: 'setTrim', shipId: ship.id, trim: 1 })
+        // trim ze scénáře platí (naložená loď se nežene); jen nulový rozvine
+        if (ship.trim < 0.2) orders.push({ kind: 'setTrim', shipId: ship.id, trim: 1 })
         break
 
       case 'fort':
@@ -68,6 +77,8 @@ export function collectAIOrders(state: SimState): Order[] {
       case 'escort':
       default: {
         if (!ship.sailsUp) orders.push({ kind: 'setSails', shipId: ship.id, on: true })
+        // loď vzbuzená z kotvy (trim 0) musí rozvinout plátno, jinak by jen stála
+        if (ship.trim < 0.2) orders.push({ kind: 'setTrim', shipId: ship.id, trim: 1 })
         if (ship.fireControl.mode !== 'auto') {
           orders.push({ kind: 'setFireControl', shipId: ship.id, fc: { mode: 'auto', shot: 'round' } })
         }

@@ -66,24 +66,28 @@ export const side01: Scenario = {
     // hráč neodhalí. La Zorra a Nightjar pak prchají, Contrabandista se bije.
     {
       classId: 'sloop-pirate', side: 'enemy', name: 'La Zorra',
+      // plné podpalubí: s nákladem je pomalejší než briga, dá se dohnat
+      subsystems: { rigging: 0.7 },
       pos: { x: 1200, y: 400 }, vel: { x: 3, y: 0 }, heading: 0.1, doctrine: 'transit',
-      disguise: 'merch', trim: 1,
+      disguise: 'merch', trim: 0.4,
       nav: { kind: 'course', dest: { x: 6000, y: -100 }, arriveAtRest: false },
       desc: 'A neat little sloop under merchant colours, sitting suspiciously low in '
         + 'the water for a trader in ballast.',
     },
     {
       classId: 'sloop-pirate', side: 'enemy', name: 'Contrabandista',
+      subsystems: { rigging: 0.7 },
       pos: { x: 1500, y: -300 }, vel: { x: 3, y: 0 }, heading: 0.1, doctrine: 'transit',
-      disguise: 'merch', trim: 1,
+      disguise: 'merch', trim: 0.4,
       nav: { kind: 'course', dest: { x: 6000, y: -300 }, arriveAtRest: false },
       desc: 'A well-found sloop flying an honest flag — though her scuppers smell of '
         + 'brandy and her gunports have seen recent use.',
     },
     {
       classId: 'sloop-pirate', side: 'enemy', name: 'Nightjar',
+      subsystems: { rigging: 0.7 },
       pos: { x: 1750, y: 250 }, vel: { x: 3, y: 0 }, heading: 0.1, doctrine: 'transit',
-      disguise: 'merch', trim: 1,
+      disguise: 'merch', trim: 0.4,
       nav: { kind: 'course', dest: { x: 6000, y: 600 }, arriveAtRest: false },
       desc: 'The last of the three — she keeps close to the Cays, ready to slip into '
         + 'the shoals where no man-of-war dares follow.',
@@ -132,7 +136,7 @@ export const side01: Scenario = {
     },
     {
       id: 'trg-unmask', once: true,
-      conditions: [{ kind: 'distanceBelow', shipA: PLAYER, shipB: SMUG_B, distance: 900 }],
+      conditions: [{ kind: 'distanceBelow', shipA: PLAYER, shipB: SMUG_B, distance: 700 }],
       actions: [
         { kind: 'message', text: 'The sloops throw off their merchant colours and scatter — smugglers, and armed!' },
         { kind: 'revealClass', shipId: SMUG_A },
@@ -180,6 +184,17 @@ export const side01: Scenario = {
         { kind: 'objectiveComplete', objectiveId: 'obj-take' },
         { kind: 'winMission', text: 'The run is broken — every smuggler taken or sunk, and the Tin Cays quiet again.' },
       ],
+    },
+    // únik na volné moře — bez konce by mise s prchající šalupou nikdy neskončila
+    {
+      id: 'trg-escaped-a', once: true,
+      conditions: [{ kind: 'flag', flag: 'unmasked' }, { kind: 'flagNot', flag: 'a-out' }, { kind: 'distanceAbove', shipA: PLAYER, shipB: SMUG_A, distance: 6500 }],
+      actions: [{ kind: 'objectiveFail', objectiveId: 'obj-take' }, { kind: 'loseMission', text: 'A smuggler is over the horizon with her cargo — the run got through.' }],
+    },
+    {
+      id: 'trg-escaped-c', once: true,
+      conditions: [{ kind: 'flag', flag: 'unmasked' }, { kind: 'flagNot', flag: 'c-out' }, { kind: 'distanceAbove', shipA: PLAYER, shipB: SMUG_C, distance: 6500 }],
+      actions: [{ kind: 'objectiveFail', objectiveId: 'obj-take' }, { kind: 'loseMission', text: 'A smuggler is over the horizon with her cargo — the run got through.' }],
     },
     {
       id: 'trg-player-lost', once: true,

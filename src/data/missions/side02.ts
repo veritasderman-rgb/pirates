@@ -83,7 +83,7 @@ export const side02: Scenario = {
     },
     {
       classId: 'brig-pirate', side: 'enemy', name: 'Falsa Luz',
-      pos: { x: 3800, y: -350 }, vel: { x: 0, y: 0 }, heading: Math.PI, doctrine: 'buoy',
+      pos: { x: 3700, y: -900 }, vel: { x: 0, y: 0 }, heading: Math.PI, doctrine: 'buoy',
       sailsUp: false, trim: 0,
       desc: 'Falsa Luz — "the False Light". The wreckers\' brig, re-gunned and heavy '
         + 'with plundered cargo, keeper of the lying beacon on the Rock.',

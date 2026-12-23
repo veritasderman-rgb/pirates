@@ -13,7 +13,7 @@ import { rand } from './rng'
 import { TXT } from './text'
 import { dist } from './vec'
 import { effectiveGuns } from './weapons'
-import { hostileTo } from './util'
+import { SHIP_CLASSES } from '../data/defs'
 
 /** Progres obsazení lodi — sledovaný mimo SimState (per stav). */
 const boardProgress = new WeakMap<SimState, Record<number, number>>()
@@ -39,7 +39,8 @@ export function demandSurrender(state: SimState, from: ShipState, targetId: numb
   // šance dle morálky, poškození a přesily
   let chance = (1 - target.morale) * 0.6
   if (weaponsOut(target)) chance += SURRENDER_GUNS_OUT_BONUS
-  if (target.hull < 0.35 * (100)) chance += 0.15
+  const hullMax = target.hullMax ?? SHIP_CLASSES[target.classId]?.hullPoints ?? 100
+  if (target.hull < 0.35 * hullMax) chance += 0.15
   if (rand(state.rng) < chance) {
     strike(state, target)
   } else {

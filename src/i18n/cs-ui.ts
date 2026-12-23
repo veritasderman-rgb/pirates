@@ -231,4 +231,15 @@ export const CS_UI: Record<string, string> = {
   'Rigging / sails': 'Ráhnoví / plachty', 'Guns': 'Děla',
   'Raking line': 'Linie rakingu', 'Fire the ready guns': 'Vypálit z nabitých děl', 'Board': 'Boarding',
   'Got it': 'Rozumím',
+  // briefing — loď přidělená admiralitou, nebo vlastní
+  'You sail aboard {s}': 'Pluješ na {s}',
+  'Assigned by the Admiralty, fit for sea. Damage is on the crown.':
+    'Přidělila admiralita, v plném stavu. Škody jdou za korunou.',
+  'Your own ship. Damage carries over to the next mission.':
+    'Tvoje vlastní loď. Poškození se nese do další mise.',
+  'Your own ship, unrepaired — hull at {p} %.': 'Tvoje vlastní loď, neopravená: trup na {p} %.',
+  'Your own {s} stays in port — too light for this commission. Your upgrades sail with you all the same.':
+    'Tvoje vlastní loď zůstává v přístavu: {s} je na tenhle rozkaz slabá. Vylepšení plují s tebou i tak.',
+  'The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.':
+    'Na každý rozkaz ti loď půjčí admiralita; vlastní ji nahradí, když je aspoň stejně silná.',
 }

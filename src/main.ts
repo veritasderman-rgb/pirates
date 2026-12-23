@@ -3,9 +3,7 @@
  * (pauza), výběr misí, win/lose overlay dle outcome.
  */
 import { SimBridge } from './worker/bridge'
-import { TacticalPlot } from './ui/plot'
-import { Plot3D } from './ui/plot3d'
-import type { Renderer } from './ui/renderer'
+import { createRenderer, rendererIs3d } from './ui/active-renderer'
 import { Panels, esc, fmtTime, type Hud } from './ui/panels'
 import { deviceTier, MobileHud, TouchInput } from './ui/mobile'
 import { UIController } from './ui/input'
@@ -13,7 +11,7 @@ import { AudioManager } from './ui/audio'
 import { SCENARIOS } from './data/missions'
 import { CAMPAIGN_INTRO, DEFEAT_GENERIC, MISSION_STORY } from './data/story'
 import { scoreMission } from './sim/score'
-import { loadProfile, saveProfile, modsFrom, computeReward, upgradeCost, UPGRADE_DEFS, UP_ORDER, SHIPYARD, shipEntry, shipCondition, isDamaged, repairCost, type UpKey } from './data/profile'
+import { loadProfile, saveProfile, modsFrom, computeReward, upgradeCost, UPGRADE_DEFS, UP_ORDER, SHIPYARD, shipEntry, shipCondition, isDamaged, repairCost, canSailOwn, prefersOwn, type UpKey } from './data/profile'
 import { CAMPAIGN_NODES, CAMPAIGN_ISLES, isMissionUnlocked, isPaidMission } from './data/campaign'
 import { isOwned, applyOwnDevFlag, isDevOwned, saveLicense, PAYWALL_ENABLED, STORE_PRICE_LABEL, UNLOCK_PERKS } from './data/entitlement'
 import { buildSkirmish, SKIRMISH_PLAYER_SHIPS, SKIRMISH_ENEMY_SHIPS, WEATHER_LABEL, MAP_LABEL, type SkirmishOptions, type Weather, type SkirmishMap } from './data/skirmish'
@@ -33,12 +31,11 @@ initAnalytics()
 
 const canvas = document.getElementById('plot') as HTMLCanvasElement
 
-// přepínač rendereru: ?r=3d nebo uložená volba → WebGL 3D, jinak 2D Canvas.
-// Přepínač jen přenačte stránku s druhým rendererem — 2D hra zůstává netknutá.
-const use3d = new URLSearchParams(location.search).get('r') === '3d'
-  || localStorage.getItem('r3d') === '1'
+// renderer vybral a stáhl boot.ts (three.js se tahá jen při zapnutém 3D);
+// přepínač jen přenačte stránku s tím druhým
 const bridge = new SimBridge()
-const plot: Renderer = use3d ? new Plot3D(canvas) : new TacticalPlot(canvas)
+const plot = createRenderer(canvas)
+const use3d = rendererIs3d()
 
 const rBtn = document.createElement('button')
 rBtn.id = 'r-toggle'
@@ -47,7 +44,11 @@ rBtn.title = 'Switch renderer (2D Canvas ↔ 3D WebGL)'
 rBtn.style.cssText = 'position:absolute;top:6px;right:120px;z-index:9'
 rBtn.addEventListener('click', () => {
   localStorage.setItem('r3d', use3d ? '0' : '1')
-  location.reload()
+  // ?r= v adrese má přednost před uloženou volbou — bez smazání by přepínač nic nezměnil
+  const u = new URL(location.href)
+  u.searchParams.delete('r')
+  if (u.href === location.href) location.reload()
+  else location.href = u.href
 })
 document.body.appendChild(rBtn)
 // telefon → samostatný infografický dotykový HUD; tablet (iPad) → bohaté
@@ -94,13 +95,26 @@ const allUnlocked = ((): boolean => { try { return localStorage.getItem(UNLOCK_K
 applyOwnDevFlag(location.search)
 const owned = (): boolean => !PAYWALL_ENABLED || allUnlocked || isOwned()
 
-const startMission = (id: string): void =>
-  bridge.start(id, modsFrom(profile.up), profile.flagship, shipCondition(profile, profile.flagship), undefined, uiLang)
+/** třída lodi, kterou na misi přiděluje admiralita (= loď hráče ve scénáři) */
+const commissionShip = (id: string): string =>
+  SCENARIOS[id]?.ships.find(s => s.doctrine === 'player')?.classId ?? profile.flagship
+
+/** hráč pluje vlastní lodí (opotřebení se ukládá jen jí), jinak tou přidělenou */
+let sailingOwn = false
+/** loď se mění v už otevřeném briefingu — nové 'ready' ho nesmí otevřít znovu */
+let keepBriefing = false
+
+const startMission = (id: string, own = prefersOwn(profile.flagship, commissionShip(id))): void => {
+  sailingOwn = own && canSailOwn(profile.flagship, commissionShip(id))
+  // vylepšení (děla, posádka…) platí pro obě lodi, opotřebení jen pro vlastní
+  if (sailingOwn) bridge.start(id, modsFrom(profile.up), profile.flagship, shipCondition(profile, profile.flagship), undefined, uiLang)
+  else bridge.start(id, modsFrom(profile.up), undefined, undefined, undefined, uiLang)
+}
 
 // skirmish: hotový scénář se posílá přímo do workeru; žádné kampaňové upgrady
 // ani opotřebení (čistý, férový souboj s vybranou lodí). Poslední drží REPLAY.
 let lastSkirmish: Scenario | null = null
-const startSkirmish = (sc: Scenario): void => { lastSkirmish = sc; bridge.start(sc.id, undefined, undefined, undefined, sc, uiLang) }
+const startSkirmish = (sc: Scenario): void => { lastSkirmish = sc; sailingOwn = false; bridge.start(sc.id, undefined, undefined, undefined, sc, uiLang) }
 
 const audio = new AudioManager()
 audio.setMenuMode(true)
@@ -154,7 +168,7 @@ function firstSentence(t: string): string {
  * scripts/shots.mjs); chybí-li, zůstane vidět obrázek.
  */
 const MISSION_SCENES: Record<string, string> = {
-  mission00: 'scene-frigate-under-sail.jpg',
+  mission00: 'ship-sloop-albion.png',
   mission01: 'scene-merchantman-mist.jpg',
   mission02: 'scene-convoy-defence.jpg',
   mission03: 'scene-gundeck-broadside.jpg',
@@ -551,7 +565,7 @@ function showOutfitting(): void {
     box.innerHTML = `<h1>${t('PORT')}</h1>`
       + menuImg(SCREEN_IMG.port)
       + `<div class="score"><div class="stot">${t('Treasury:')} <b>${profile.money} 🪙</b></div></div>`
-      + `<div class="hint">${t('Spend doubloons on a <b>stronger hull</b> (shipyard), <b>upgrades</b> for the one you command, or <b>repairs</b> after a hard fight. Upgrades and damage both carry through the campaign.')}</div>`
+      + `<div class="hint">${t('Spend doubloons on a <b>stronger hull</b> (shipyard), <b>upgrades</b> for the one you command, or <b>repairs</b> after a hard fight. Upgrades and damage both carry through the campaign.')} ${t('The Admiralty lends you a ship for every commission; your own replaces her when it is at least as strong.')}</div>`
       + `<h2>${t('Shipyard — flagship')}</h2>${ships}`
       + repairHtml
       + `<h2>${t('Flagship outfitting')}</h2>${rows}`
@@ -586,6 +600,31 @@ function showOutfitting(): void {
   draw()
 }
 
+/**
+ * Karta „na čem pluješ": loď přidělená admiralitou a vedle ní vlastní, pokud
+ * je na misi dost silná. Skirmish má loď vybranou předem, kartu nemá.
+ */
+function shipCardHtml(sc: Scenario): string {
+  const need = commissionShip(sc.id), own = profile.flagship
+  const shipName = sc.ships.find(s => s.doctrine === 'player')?.name ?? ''
+  const eligible = canSailOwn(own, need)
+  const card = (mine: boolean, cls: string): string => {
+    const def = SHIP_CLASSES[cls]
+    const cond = mine ? shipCondition(profile, own) : null
+    const note = !mine ? t('Assigned by the Admiralty, fit for sea. Damage is on the crown.')
+      : !isDamaged(cond!) ? t('Your own ship. Damage carries over to the next mission.')
+      : tp('Your own ship, unrepaired — hull at {p} %.', { p: Math.round(cond!.hull * 100) })
+    return `<button class="ship-card ${sailingOwn === mine ? 'on' : ''}" data-own="${mine ? '1' : '0'}">`
+      + `<img src="img/ship-${esc(cls)}.png" alt="" onerror="this.remove()">`
+      + `<span><b>${esc(t(def?.name ?? cls))}</b>`
+      + `<small>${tp('{n}/side · hull {h}', { n: def?.gunsPerBroadside ?? '?', h: def?.hullPoints ?? '?' })}</small>`
+      + `<small>${esc(note)}</small></span></button>`
+  }
+  return `<h3 class="ship-pick-h">${esc(tp('You sail aboard {s}', { s: shipName }))}</h3>`
+    + `<div class="ship-pick">${card(false, need)}${eligible ? card(true, own) : ''}</div>`
+    + (eligible ? '' : `<div class="hint">${esc(tp('Your own {s} stays in port — too light for this commission. Your upgrades sail with you all the same.', { s: t(SHIP_CLASSES[own]?.name ?? own) }))}</div>`)
+}
+
 function showBriefing(sc: Scenario): void {
   const prolog = MISSION_STORY[sc.id]?.prolog && t(MISSION_STORY[sc.id].prolog!)
   const el = overlay(
@@ -593,11 +632,19 @@ function showBriefing(sc: Scenario): void {
     + `<h2>${esc(sc.title)}</h2>`
     + (prolog ? `<div class="brief story">${esc(prolog)}</div>` : '')
     + `<div class="brief">${esc(sc.briefing)}</div>`
+    + (sc.id === 'skirmish' ? '' : `<div id="ship-pick">${shipCardHtml(sc)}</div>`)
     + (touch
       ? `<div class="hint">${t('Controls: tap your own ship = select · tap a target = lock on · tap water = set course · <b>drag = pan</b> · <b>pinch = zoom</b> · <b>double-tap = centre</b> · the buttons around the edges handle sails, oars, fire and shot type.')}</div>`
       : `<div class="hint">${t('Controls: click your own ship = select · click a target = lock on · click water = set course · <b>drag = pan the map</b> · wheel = zoom · <b>buttons at right (arrows/＋/－/◎) = pan, zoom and centre on ship</b> · space = pause · W sails · E oars · Q/R broadside · A auto · 1/2/3 shot type')}</div>`)
     + `<button id="btn-start">${t('SET SAIL')}</button>`)
   wireBriefMedia(el)
+  el.querySelector('#ship-pick')?.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-own]')
+    if (!b || (b.dataset.own === '1') === sailingOwn) return
+    keepBriefing = true
+    startMission(sc.id, b.dataset.own === '1')
+    el.querySelector('#ship-pick')!.innerHTML = shipCardHtml(sc)
+  })
   // dabing: prolog a briefing namluví vypravěč hned po otevření obrazovky
   audio.resetVoice()
   // bojová hudba téhle mise (chybí-li stopa, hraje se obecná music-combat)
@@ -625,7 +672,7 @@ function showOutcome(state: SimState): void {
   // stav se nemění — mise je prohra, hráč ji opakuje s dřívějším stavem.
   // v DEV režimu (?unlock=all) neukládej nic do profilu — testovací běhy nesmí
   // změnit skutečný postup, dublony ani opotřebení lodi
-  const survivor = state.ships.find(s => s.doctrine === 'player' && !s.destroyed && s.classId === profile.flagship)
+  const survivor = sailingOwn && state.ships.find(s => s.doctrine === 'player' && !s.destroyed && s.classId === profile.flagship)
   if (survivor && !allUnlocked && !isSkirmish) {
     const hpFull = survivor.hullMax ?? SHIP_CLASSES[survivor.classId]?.hullPoints ?? 100
     const ss = survivor.subsystems
@@ -696,6 +743,7 @@ function showOutcome(state: SimState): void {
 
 bridge.onReady = scenario => {
   currentMissionId = scenario.id
+  if (keepBriefing) { keepBriefing = false; return }
   showBriefing(scenario)
   plot.start()
 }

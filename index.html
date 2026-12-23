@@ -229,6 +229,14 @@
     .cm-locked-feat { opacity: .8; }
     /* skirmish setup */
     .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; margin: 6px 0 4px; }
+    .ship-pick-h { margin: 14px 0 6px; font-size: 13px; color: #d8c24f; font-weight: 600; }
+    .ship-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ship-card { flex: 1 1 240px; display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px;
+      background: #0b1f27; border: 1px solid #28505c; color: #cfeef2; cursor: pointer; }
+    .ship-card img { width: 96px; height: 64px; object-fit: cover; border-radius: 3px; flex: none; }
+    .ship-card span { display: flex; flex-direction: column; gap: 2px; }
+    .ship-card b { font-size: 13px; } .ship-card small { font-size: 11px; color: #8fb0b8; line-height: 1.35; }
+    .ship-card.on { background: #14323d; border-color: #d8c24f; }
     .sk-ship { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px;
       background: #0c2c39; border: 1px solid #34606c; border-radius: 7px; color: #cfe6ec; text-align: left; }
     .sk-ship b { font-size: 13px; } .sk-s { font-size: 10px; color: #8fb0b8; }
@@ -393,6 +401,6 @@
       <button data-nav="out" title="zoom out">－</button>
     </div>
   </div>
-  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/boot.ts"></script>
 </body>
 </html>

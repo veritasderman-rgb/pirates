@@ -57,14 +57,17 @@ export const mission06: Scenario = {
       fireControl: { mode: 'auto', shot: 'chain', engaged: false },
     },
     {
-      classId: 'liner-castilla', side: 'enemy', name: 'Trueno',
+      classId: 'liner-castilla', side: 'enemy', name: 'Trueno', hullMax: 146, mods: { gun: 0.7 },
+      // těžce naložená stříbrem, s poloviční posádkou: jde na zkrácených plachtách,
+      // dorazí až za Rayem a její boky nebijí naplno
+      trim: 0.4,
       pos: { x: 4600, y: 200 }, vel: { x: -2, y: 0 }, heading: Math.PI, doctrine: 'attack',
       fireControl: { mode: 'auto', shot: 'round', engaged: false },
       desc: 'The ship of the line Trueno — the flagship of almirante Herrera, three '
         + 'gun decks. A moving fortress, the heart of the Castillan plan.',
     },
     {
-      classId: 'frigate-castilla', side: 'enemy', name: 'Rayo',
+      classId: 'frigate-castilla', side: 'enemy', name: 'Rayo', hullMax: 124,
       pos: { x: 4200, y: -1100 }, vel: { x: -2, y: 1 }, heading: 3.4, doctrine: 'attack',
       fireControl: { mode: 'auto', shot: 'round', engaged: false },
     },
