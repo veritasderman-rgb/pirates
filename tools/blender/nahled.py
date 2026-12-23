@@ -1,13 +1,13 @@
 """Vyrenderuje kontrolní pohledy na hotový .glb (Cycles na procesoru, malé rozlišení).
 
-Spuštění: python3 tools/blender/nahled.py model.glb cílová_složka [pohled …] [--vitr 1] [--svinute] [--natoc 0] [--vzorku 24]
+Spuštění: python3 tools/blender/nahled.py model.glb cílová_složka [pohled …] [--vitr 1] [--svinute] [--natoc 0] [--strana albion|castilla|pirat|kupec] [--vzorku 24] [--meritko 1] (velikost lodi proti fregatě, odsune kameru)
 Pohledy: bok, prid, zad, shora, paluba, hra, zblizka_zad, zblizka_prid
 """
 import json, math, os, struct, sys
 import bpy
 from mathutils import Matrix, Vector
 
-arg, volby = [], {'vitr': '1', 'natoc': '0', 'vzorku': '24', 'sirka': '960'}
+arg, volby = [], {'vitr': '1', 'natoc': '0', 'vzorku': '24', 'sirka': '960', 'meritko': '1'}
 it = iter(sys.argv[1:])
 for a in it:
     if a == '--svinute': volby['svinute'] = '1'
@@ -26,12 +26,28 @@ POHLEDY = {
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=vstup)
+STRANY = {                                                 # stejné barvy jako LIVERY v src/ui/three/ship-model.ts
+    'albion': dict(trup_barva=0x24406E, trup_pruh=0xEFE7D2, trup_lem=0x15233C), 'castilla': dict(trup_barva=0x86241A, trup_pruh=0xC9972F, trup_lem=0x231916, platno=0xEBD9B4),
+    'pirat': dict(trup_barva=0x33291F, trup_pruh=0x57452F, trup_lem=0x191410, platno=0x54493D, zlato=0x7D6236, drevo=0x8A6A47, paluba=0x9A835F), 'kupec': dict(trup_barva=0x74512F, trup_pruh=0xA98A5C, trup_lem=0x2F2318, platno=0xD9C39A, zlato=0x9C7B3E),
+}
+strana = volby.get('strana')
+if strana:                                                 # ozdoby strany na uzlech figura a znak_zad
+    kotvy = {o.name: o.matrix_world.copy() for o in bpy.data.objects if o.name in ('figura', 'znak_zad')}; pred = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(os.path.dirname(vstup), 'ozdoby.glb'))
+    for o in set(bpy.data.objects) - pred:
+        druh = o.name.rsplit('_', 1)[0]; uzel = 'figura' if druh == 'figura' else 'znak_zad'
+        if o.name.endswith(strana) and uzel in kotvy: o.matrix_world = kotvy[uzel] @ o.matrix_world
+        else: bpy.data.objects.remove(o)
 S = bpy.context.scene
 syrove = open(vstup, 'rb').read()
 BARVY = {m['name']: m['pbrMetallicRoughness'].get('baseColorFactor', [1, 1, 1, 1]) for m in json.loads(syrove[20:20 + struct.unpack('<I', syrove[12:16])[0]])['materials']}
+BARVY.update(kost=[.69, .61, .43, 1], kov=[.018, .019, .024, 1])
+lin = lambda h: [(x / 12.92 if x <= .04045 else ((x + .055) / 1.055)**2.4) for x in (((h >> q) & 255) / 255 for q in (16, 8, 0))] + [1]
+BARVY.update({k: lin(h) for k, h in STRANY.get(strana, {}).items()})
 for o in bpy.data.objects:
     svin = 'svinut' in o.name
-    if svin != ('svinute' in volby) and (svin or o.name.startswith(('plachty', 'kosatky', 'vratiplachta'))): o.hide_render = True
+    if o.type == 'EMPTY': continue
+    if svin != ('svinute' in volby) and (svin or o.name.startswith(('plachty', 'kosatky', 'vratiplachta', 'latina'))): o.hide_render = True
     if o.type == 'MESH' and o.data.shape_keys:
         k = o.data.shape_keys.key_blocks[-1]; k.slider_min = -1; k.value = float(volby['vitr'])
     if o.name.startswith('rahna_'): o.rotation_mode = 'XYZ'; o.rotation_euler.z = math.radians(float(volby['natoc']))
@@ -68,5 +84,5 @@ sir = int(volby['sirka']); S.render.resolution_x, S.render.resolution_y = sir, s
 kam = bpy.data.cameras.new('kamera'); ko = bpy.data.objects.new('kamera', kam); S.collection.objects.link(ko); S.camera = ko; kam.clip_end = 5000
 jm = os.path.splitext(os.path.basename(vstup))[0]
 for n in vyber or ['bok', 'prid', 'zad', 'shora', 'paluba']:
-    k, c, f = POHLEDY[n]; ko.location = b2(k); ko.rotation_euler = (b2(c) - b2(k)).to_track_quat('-Z', 'Y').to_euler(); kam.lens = f
+    k, c, f = POHLEDY[n]; me = float(volby['meritko']); k, c = [tuple(q * me for q in w) for w in (k, c)]; ko.location = b2(k); ko.rotation_euler = (b2(c) - b2(k)).to_track_quat('-Z', 'Y').to_euler(); kam.lens = f
     S.render.filepath = os.path.join(cil, f'{jm}-{n}.png'); bpy.ops.render.render(write_still=True); print('uloženo', S.render.filepath, flush=True)
