@@ -301,6 +301,8 @@
     .cond-bar i { display: block; height: 100%; }
 
     /* ============ tablet / iPad: bohaté panely, ale touch-friendly ============ */
+    /* na nižší obrazovce by ovládání kamery leželo přes cíle mise a záznam */
+    @media (max-height: 860px) { #navpad { right: 268px; top: auto; bottom: 128px; transform: none; } .tablet #navpad { right: 296px; bottom: 170px; } }
     /* větší dotykové terče, vzdušnější panely, výraznější navpad; aktivní s .tablet */
     .tablet button { padding: 8px 14px; font-size: 13px; -webkit-tap-highlight-color: transparent; }
     .tablet #topbar { font-size: 14px; gap: 18px; }

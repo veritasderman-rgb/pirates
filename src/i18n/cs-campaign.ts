@@ -49,6 +49,8 @@ export const CS_CAMPAIGN: Record<string, string> = {
     'Nejhorší ránu ti dala loď {s}: {p} % trupu naráz. Neplav jí po boku a jdi na ni zepředu nebo zezadu.',
   'The worst blow took {p} % of the hull, from several ships at once. Fight at the edge of their line, not in the middle.':
     'Nejhorší rána stála {p} % trupu a pálilo při ní víc lodí naráz. Bojuj na kraji jejich sestavy, ne uprostřed.',
+  'Your broadsides never fired. Bring the enemy onto your beam and give the order, or let AUTO fire for you.':
+    'Boční děla ani jednou nevystřelila. Dostaň nepřítele na bok a dej povel k palbě, nebo nech střílet AUTO.',
   'The enemy was to windward of you for {p} % of the fight. Get upwind of them first and your shot will fly truer.':
     'Po {p} % boje měl návětří nepřítel. Dostaň se nejdřív na jeho návětrnou stranu a salvy ti budou líp sedět.',
   'Only {p} % of your shot hit, from {d} m on average. Hold your fire until you are closer.':
