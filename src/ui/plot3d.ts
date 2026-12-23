@@ -16,7 +16,7 @@ import { storminess, windAt } from '../sim/wind'
 import { lightFor, makeNoise, Sky, type Light } from './three/env'
 import { Ocean } from './three/ocean'
 import { Kind, Particles } from './three/particles'
-import { hasModel, MODEL_BEAM, MODEL_LEN, modelScale, ShipModel } from './three/ship-model'
+import { MODELS, preload, ShipModel } from './three/ship-model'
 import { deviceTier } from './mobile'
 
 const DIST_MIN = 45, DIST_MAX = 4200
@@ -145,7 +145,7 @@ export class Plot3D implements Renderer {
     this.scene.environment = pm.fromScene(env, 0.02, 1, 9000).texture
     this.scene.add(this.sky.mesh)
     pm.dispose()
-    this.buildIslands(st.islands)
+    this.buildIslands(st.islands, st.ships.filter(q => SHIP_CLASSES[q.classId]?.hullCode === 'FORT').map(q => q.pos))
   }
 
   // ---------- efekty ----------
@@ -418,7 +418,9 @@ export class Plot3D implements Renderer {
   }
 
   // ---------- islands ----------
-  private buildIslands(islands: Island[]): void {
+  /** forts = pevnosti; kopec pod nimi se srovná, ať z něj nekouká jen maják */
+  private buildIslands(islands: Island[], forts: Vec2[]): void {
+    const near = (x: number, y: number): number => Math.min(1e9, ...forts.map(f => Math.hypot(f.x - x, f.y - y)))
     for (const isl of islands) {
       if (isl.poly.length < 3) continue
       const grp = new THREE.Group()
@@ -456,8 +458,10 @@ export class Plot3D implements Renderer {
       for (let k = 0; k < hp.count; k++) {
         const hx = hp.getX(k), hy = hp.getY(k), hz = hp.getZ(k)
         const n = nz(hx * 3, hz * 3) * 0.6 + nz(hx * 8, hz * 8) * 0.28 + nz(hx * 19, hz * 19) * 0.12
-        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15)
-        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42, hz * r * 0.82)
+        const free = Math.max(0, Math.min(1, (near(cx + hx * r * 0.82, cy - hz * r * 0.82) - 105) / 130))
+        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15) * free * free * (3 - 2 * free)
+        // srovnaná plošina kolem pevnosti musí zůstat nad vlnami
+        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42 + (1 - free) * 4 * Math.min(1, hy * 4), hz * r * 0.82)
         cc.copy(green).lerp(rock, Math.max(0, Math.min(1, (y - 0.42) * 2.6 + (n - 0.5) * 1.6))).multiplyScalar(0.75 + n * 0.5)
         cc.toArray(hc, k * 3)
       }
@@ -476,6 +480,7 @@ export class Plot3D implements Renderer {
         const ang = hashNoise(isl.poly.length, i, 1) * 6.283
         const rad = Math.sqrt(hashNoise(isl.poly.length, i, 2)) * r * 0.6
         const tx = cx + Math.cos(ang) * rad, ty = cy + Math.sin(ang) * rad
+        if (near(tx, ty) < 230) { trees.setMatrixAt(i, mtx.makeScale(0, 0, 0)); continue }
         const hy = this.hillHeight(rad, r)
         mtx.makeTranslation(tx, hy + r * 0.1, -ty)
         trees.setMatrixAt(i, mtx)
@@ -503,7 +508,7 @@ export class Plot3D implements Renderer {
   }
 
   // ---------- ships ----------
-  /** Jednoduchá loď pro třídy, které ještě nemají model z Blenderu. */
+  /** Jednoduchá loď, než se stáhne model (nebo když se stáhnout nepovede). */
   private buildShip(sh: ShipState): THREE.Group {
     const def = SHIP_CLASSES[sh.classId]
     const grp = new THREE.Group()
@@ -684,16 +689,16 @@ export class Plot3D implements Renderer {
     }
   }
 
-  private newActor(sh: ShipState): Actor {
+  private newActor(sh: ShipState, classId: string): Actor {
     const group = new THREE.Group()
-    const model = hasModel(sh.classId) ? new ShipModel(sh, this.noise, this.q.lod) : null
+    const def = MODELS[classId], model = def ? new ShipModel(sh, this.noise, this.q.lod, classId) : null
     const stand = this.buildShip(sh)
     group.add(stand)
     if (model) group.add(model.group)
     this.scene.add(group)
     const L = Math.max(9, hitRadius(sh) * 1.7)
-    const k = modelScale(sh.classId)
-    return { group, model, stand, side: sh.side, classId: sh.classId, len: model ? MODEL_LEN * k : L, beam: model ? MODEL_BEAM * k : L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
+    if (classId !== sh.classId) preload(sh.classId)   // pravá podoba ať je po ruce, až maska spadne
+    return { group, model, stand, side: sh.side, classId, len: def?.len ?? L, beam: def?.beam ?? L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
   }
 
   private syncShips(st: SimState, t: number, dt: number): void {
@@ -703,11 +708,12 @@ export class Plot3D implements Renderer {
       const con = st.contacts.player.find(c => c.shipId === sh.id)
       if (sh.side !== 'player' && !con) continue          // neviditelné nepřátele nekreslíme
       seen.add(sh.id)
+      const cls = sh.disguise && MODELS[sh.disguise] ? sh.disguise : sh.classId   // maskovaná Q-loď vypadá jako kupec
       let a = this.actors.get(sh.id)
       // odhalená Q-loď změní stranu (barvy, vlajku); jiná loď zvolená v briefingu má
       // stejné id, ale jiný trup — obojí se staví znovu
-      if (a && (a.side !== sh.side || a.classId !== sh.classId)) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
-      if (!a) { a = this.newActor(sh); this.actors.set(sh.id, a) }
+      if (a && (a.side !== sh.side || a.classId !== cls)) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
+      if (!a) { a = this.newActor(sh, cls); this.actors.set(sh.id, a) }
       if (a.stand && a.model?.ready) { a.group.remove(a.stand); a.stand = null }
       const p = con?.memory ? con.pos : this.rpos(sh)
       const x = p.x, z = -p.y, hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading)
