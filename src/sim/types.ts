@@ -248,7 +248,7 @@ export interface SimEvent {
   voiceId?: string
   /** světová pozice pro efekt plotu (kouř, výbuch, šplouchnutí) */
   pos?: Vec2
-  /** světový úhel efektu (rad) — např. směr boku, ze kterého padla salva */
+  /** světový úhel efektu (rad): u výstřelu směr boku, u zásahu směr letu koule */
   dir?: number
   speaker?: Speaker
 }

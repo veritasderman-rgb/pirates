@@ -1,32 +1,50 @@
 /**
- * Plot3D — WebGL (three.js) vykreslovací vrstva. Skutečné 3D: nakláněná kamera
- * shora, animovaná vodní hladina, výškové ostrovy, procedurální 3D lodě.
- * Implementuje stejné rozhraní jako 2D TacticalPlot (Renderer), takže se dá
- * přepnout přes ?r=3d beze změny zbytku hry. Simulace zůstává beze změny;
- * vizuál se extrapoluje mezi snapshoty (plynulý pohyb).
+ * Plot3D — WebGL (three.js) pohled. Skládá moře, oblohu, lodě a efekty
+ * (src/ui/three/) a implementuje stejné rozhraní jako 2D TacticalPlot, takže
+ * se dá přepnout beze změny zbytku hry. Simulace o něm nic neví; vizuál se
+ * mezi snapshoty extrapoluje.
  */
 import * as THREE from 'three'
 import type { Renderer } from './renderer'
-import type { Island, ShipState, SimState, Vec2 } from '../sim/types'
+import type { Island, ShipState, SimEvent, SimState, Vec2 } from '../sim/types'
 import { SHIP_CLASSES } from '../data/defs'
-import { hitRadius } from '../sim/weapons'
+import { RAKE_CONE } from '../sim/constants'
+import { angleDiff } from '../sim/vec'
+import { effectiveGuns, hitRadius } from '../sim/weapons'
 import { hashNoise } from '../sim/rng'
-import { storminess } from '../sim/wind'
+import { storminess, windAt } from '../sim/wind'
+import { lightFor, makeNoise, Sky, type Light } from './three/env'
+import { Ocean } from './three/ocean'
+import { Kind, Particles } from './three/particles'
+import { hasModel, MODEL_BEAM, MODEL_LEN, modelScale, ShipModel } from './three/ship-model'
+import { deviceTier } from './mobile'
 
-const DIST_MIN = 70, DIST_MAX = 4200
-const SUN_DIR = new THREE.Vector3(-0.55, 1.05, -0.83).normalize()
+const DIST_MIN = 45, DIST_MAX = 4200
 
 const SIDE_COL: Record<string, number> = {
   player: 0x4fd0e0, enemy: 0xe06a44, neutral: 0xd8c24f,
 }
 const colorFor = (side: string): number => SIDE_COL[side] ?? 0xcfeef2
+const rnd = (a: number, b: number): number => a + Math.random() * (b - a)
 
-/** částice efektu (sprite ve světě) — kouř, záblesk, šplouchnutí, výbuch */
-interface Part {
-  sp: THREE.Sprite
-  x0: number; y0: number; z0: number
-  vx: number; vy: number; vz: number
-  born: number; life: number; r0: number; r1: number; fade: number
+/** Kvalita: počítač naplno, telefon bez stínů a s jednodušší vodou. `?q=high|low` ji zamkne. */
+interface Quality { ratio: number; shadows: boolean; water: 'high' | 'low'; lod: number; smoke: number; locked: boolean }
+function pickQuality(): Quality {
+  const q = new URLSearchParams(location.search).get('q')
+  const dpr = window.devicePixelRatio || 1
+  const low = q === 'low' || (q !== 'high' && deviceTier() === 'phone')
+  return low
+    ? { ratio: Math.min(1.5, dpr), shadows: false, water: 'low', lod: 70, smoke: 0.55, locked: q !== null }
+    : { ratio: Math.min(2, dpr), shadows: true, water: 'high', lod: 190, smoke: 1, locked: q !== null }
+}
+
+/** Loď ve scéně: model z Blenderu, nebo zástupná geometrie. */
+interface Actor {
+  group: THREE.Group; model: ShipModel | null; stand: THREE.Group | null
+  side: string; len: number; beam: number
+  pitch: number; roll: number; y: number
+  /** zákmit trupu po vlastní salvě (rad, rad/s) */
+  kick: number; kickV: number
 }
 
 export class Plot3D implements Renderer {
@@ -38,213 +56,253 @@ export class Plot3D implements Renderer {
   private scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private raycaster = new THREE.Raycaster()
+  private q = pickQuality()
 
   private state: SimState | null = null
-  private dist = 340
+  private dist = 170
+  /** otočení kamery kolem cíle a ruční sklon (null = podle vzdálenosti) */
+  private yaw = 0.6
+  private pitchOff = 0
   private camTarget = new THREE.Vector3()
   private followId: number | null = null
   private userPanned = false
   private snapT = 0
   private exSim = 0
   private raf = 0
+  private t0 = performance.now()
+  private lastT = 0
 
-  private ships = new Map<number, THREE.Group>()
-  private balls = new Map<number, THREE.Mesh>()
-  private parts: Part[] = []
-  private wakeAt = new Map<number, number>()
-  private discTex!: THREE.Texture
-  private sunDisc!: THREE.Sprite
-  private ballGeo = new THREE.SphereGeometry(1, 8, 8)
-  private islandsBuilt = false
-  private waterGeo!: THREE.PlaneGeometry
-  private waterBase!: Float32Array
-  private waterMesh!: THREE.Mesh
-  private sun!: THREE.DirectionalLight
+  private actors = new Map<number, Actor>()
+  private light!: Light
+  private noise = makeNoise()
+  private sky: Sky | null = null
+  private ocean: Ocean | null = null
+  private fx: Particles
+  private sun = new THREE.DirectionalLight(0xffffff, 1)
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x1f4a60, 1)
+  private muzzle = new THREE.PointLight(0xff9a40, 0, 160, 1.6)
+  private ambient = new THREE.Color()
+  private windV = new THREE.Vector3()
   private storm = 0
   private rain!: THREE.LineSegments
   private rainDrops: { x: number; z: number; y: number; len: number }[] = []
-  private selRing: THREE.Mesh
-  private tgtRing: THREE.Mesh
-  private selRange: THREE.Mesh
-  private tgtRange: THREE.Mesh
+
+  private shot!: THREE.InstancedMesh
+  /** odstup koule od společného bodu výstřelu ze simulace k jejímu dělu */
+  private ballOff = new Map<number, { x: number; z: number; t: number; delay: number }>()
+  private seenBalls = new Set<number>()
+
+  private slow = 0
+  private frames = 0
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
-    this.renderer.setClearColor(0x0a2630, 1)
-    this.renderer.shadowMap.enabled = true
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(this.q.ratio)
+    this.renderer.shadowMap.enabled = this.q.shadows
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    // filmové tónování — profesionálnější kontrast a jasy (AAA look)
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.15
+    this.scene.fog = new THREE.Fog(0x8fbdcf, 1500, 7600)
+    this.camera = new THREE.PerspectiveCamera(42, 1, 2, 12000)
 
-    // obloha: barevné pozadí (mění se s počasím) + odrazová mapa (envmap) z gradientu
-    const sky = this.makeSky()
-    this.scene.background = new THREE.Color(0x8fbdcf)
-    this.scene.fog = new THREE.Fog(0x8fbdcf, 2000, 7600)
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
-    this.scene.environment = pmrem.fromEquirectangular(sky).texture
-    pmrem.dispose()
-
-    this.camera = new THREE.PerspectiveCamera(45, 1, 1, 9000)
-
-    this.sun = new THREE.DirectionalLight(0xfff2d6, 1.25)
-    this.sun.castShadow = true
+    this.sun.castShadow = this.q.shadows
     this.sun.shadow.mapSize.set(2048, 2048)
-    const sc = this.sun.shadow.camera
-    sc.left = -500; sc.right = 500; sc.top = 500; sc.bottom = -500; sc.near = 1; sc.far = 2000
-    this.scene.add(this.sun)
-    this.scene.add(this.sun.target)
-    this.scene.add(new THREE.HemisphereLight(0xd6f0fb, 0x1f4a60, 0.7))
+    this.sun.shadow.bias = -0.0006
+    this.sun.shadow.normalBias = 0.12
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.muzzle)
 
-    this.discTex = this.makeDiscTex()
-    // sluneční kotouč na obloze (bez mlhy, daleko, sleduje kameru)
-    this.sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.discTex, color: 0xfff4d0, transparent: true, opacity: 0.95, fog: false, depthWrite: false, depthTest: false }))
-    this.sunDisc.scale.setScalar(600)
-    this.scene.add(this.sunDisc)
-    this.buildWater()
+    this.fx = new Particles(this.q.water === 'high' ? 5000 : 2200, this.noise)
+    this.scene.add(this.fx.mesh)
+    this.shot = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5, metalness: 0.4 }), 256)
+    this.shot.count = 0
+    this.shot.frustumCulled = false
+    this.scene.add(this.shot)
     this.buildRain()
 
-    // výběrový / cílový prstenec + kružnice dostřelu na hladině
-    this.selRing = this.makeRing(0x4fd0e0)
-    this.tgtRing = this.makeRing(0xe06a44)
-    this.selRange = this.makeRing(0x4fd0e0, 0.985, 0.3)
-    this.tgtRange = this.makeRing(0xe06a44, 0.985, 0.3)
-    for (const r of [this.selRing, this.tgtRing, this.selRange, this.tgtRange]) { r.visible = false; this.scene.add(r) }
-
     this.resize()
+    // na výšku drženém telefonu začni dál, ať se loď vejde celá
+    this.dist *= Math.min(2, Math.max(1, 1.05 / this.camera.aspect))
     window.addEventListener('resize', () => this.resize())
     this.bindInput()
   }
 
-  private makeSky(): THREE.Texture {
-    const c = document.createElement('canvas'); c.width = 8; c.height = 256
-    const ctx = c.getContext('2d')!
-    const g = ctx.createLinearGradient(0, 0, 0, 256)
-    g.addColorStop(0, '#5f95c8'); g.addColorStop(0.45, '#9fc6de'); g.addColorStop(0.6, '#cfe6ee'); g.addColorStop(1, '#e6f2f4')
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 8, 256)
-    const t = new THREE.CanvasTexture(c)
-    t.mapping = THREE.EquirectangularReflectionMapping
-    return t
+  private now(): number { return (performance.now() - this.t0) / 1000 }
+
+  /** Moře a obloha vznikají až s první zprávou ze simulace (denní doba, vítr, mělčiny). */
+  private buildWorld(st: SimState): void {
+    this.light = lightFor(st.scenarioId)
+    const l = this.light
+    this.sky = new Sky(this.noise, l)
+    this.scene.add(this.sky.mesh)
+    this.ocean = new Ocean(this.sky.uniforms, this.noise, st.islands, st.windCfg.baseDir, this.q.water)
+    this.ocean.setWind(st.wind.speed, st.wind.dir, true)
+    this.scene.add(this.ocean.mesh)
+    this.renderer.toneMappingExposure = l.exposure
+    this.storm = storminess(st.wind.speed)
+    this.sky.setStorm(this.storm)
+    // odrazová mapa pro lodě z téže oblohy
+    const pm = new THREE.PMREMGenerator(this.renderer)
+    const env = new THREE.Scene(); env.add(this.sky.mesh)
+    this.scene.environment = pm.fromScene(env, 0.02, 1, 9000).texture
+    this.scene.add(this.sky.mesh)
+    pm.dispose()
+    this.buildIslands(st.islands)
   }
 
-  private makeDiscTex(): THREE.Texture {
-    const c = document.createElement('canvas'); c.width = c.height = 64
-    const ctx = c.getContext('2d')!
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.6, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64)
-    return new THREE.CanvasTexture(c)
-  }
+  // ---------- efekty ----------
+  /** Salva: záblesky postupně po boku od přídě k zádi, kouř unáší vítr. */
+  private broadside(e: SimEvent, st: SimState): void {
+    const now = this.now()
+    const sh = st.ships.find(s => s.id === e.shipId)
+    const a = e.shipId !== undefined ? this.actors.get(e.shipId) : undefined
+    const dir = e.dir ?? 0, count = e.count ?? 6
+    const ox = Math.cos(dir), oz = -Math.sin(dir)
+    const muzzles: THREE.Vector3[] = []
+    const rel = sh ? angleDiff(dir, sh.heading) : 0
+    const chaser = Math.abs(rel) < 0.6 || Math.abs(rel) > 2.5
+    if (a && sh) {
+      a.group.updateMatrixWorld()
+      if (a.model && a.model.ready) {
+        const g = a.model.guns
+        const row = chaser ? [Math.abs(rel) < 0.6 ? g.bow : g.stern] : rel > 0 ? g.port : g.stbd
+        for (let i = 0; i < count; i++) {
+          const v = row[Math.min(row.length - 1, Math.floor((i + 0.5) / count * row.length))]
+          muzzles.push(a.model.group.localToWorld(v.clone()))
+        }
+      } else {
+        const fx = Math.cos(sh.heading), fz = -Math.sin(sh.heading)
+        for (let i = 0; i < count; i++) {
+          const f = (0.5 - (i + 0.5) / count) * a.len * 0.75
+          const s = chaser ? a.len * 0.5 : a.beam * 0.5
+          muzzles.push(new THREE.Vector3(a.group.position.x + (chaser ? 0 : fx * f) + ox * s, a.group.position.y + 2.6, a.group.position.z + (chaser ? 0 : fz * f) + oz * s))
+        }
+      }
+    }
+    if (!muzzles.length) for (let i = 0; i < Math.min(8, count); i++) muzzles.push(new THREE.Vector3((e.pos?.x ?? 0) + ox * 8, 3, -(e.pos?.y ?? 0) + oz * 8))
 
-  private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number,
-    life: number, r0: number, r1: number, color: number, fade: number, now: number): void {
-    const mat = new THREE.SpriteMaterial({ map: this.discTex, color, transparent: true, opacity: fade, depthWrite: false })
-    const sp = new THREE.Sprite(mat); sp.position.set(x, y, z); sp.scale.setScalar(r0)
-    this.scene.add(sp)
-    this.parts.push({ sp, x0: x, y0: y, z0: z, vx, vy, vz, born: now, life, r0, r1, fade })
-    if (this.parts.length > 700) { const old = this.parts.shift()!; this.scene.remove(old.sp); old.sp.material.dispose() }
-  }
-
-  private emitGun3(pos: Vec2, dir: number, count: number, wx: number, wy: number, now: number): void {
-    const dx = Math.cos(dir), dz = -Math.sin(dir), kx = dz, kz = -dx  // podél boku
-    const n = Math.min(10, count)
-    for (let i = 0; i < n; i++) {
-      const along = (n > 1 ? i / (n - 1) - 0.5 : 0) * 26
-      const px = pos.x + kx * along, pz = -pos.y + kz * along
-      if (i % 3 === 0) this.spawn(px + dx * 7, 7, pz + dz * 7, dx * 10, 4, dz * 10, 160, 6, 12, 0xffe6a0, 1, now)
-      this.spawn(px + dx * 9, 7, pz + dz * 9, dx * 5 + wx * 0.3, 6, dz * 5 - wy * 0.3, 1500, 6, 34, 0xc9c4b6, 0.55, now)
-    }
-  }
-  private emitSplash3(pos: Vec2, now: number): void {
-    for (let i = 0; i < 7; i++) {
-      const a = Math.random() * 6.283, sp = 5 + Math.random() * 9
-      this.spawn(pos.x, 1, -pos.y, Math.cos(a) * sp, 10 + Math.random() * 8, Math.sin(a) * sp, 500, 3, 1, 0xeafbfc, 0.9, now)
-    }
-  }
-  private emitHit3(pos: Vec2, now: number): void {
-    for (let i = 0; i < 9; i++) {
-      const a = Math.random() * 6.283, sp = 8 + Math.random() * 14, wood = Math.random() < 0.5
-      this.spawn(pos.x, 6, -pos.y, Math.cos(a) * sp, 6 + Math.random() * 8, Math.sin(a) * sp, wood ? 700 : 280, 3, 1, wood ? 0x5a4326 : 0xffc070, 1, now)
-    }
-    this.spawn(pos.x, 8, -pos.y, 0, 4, 0, 900, 4, 18, 0xb8b2a2, 0.6, now)
-  }
-  private emitBoom3(pos: Vec2, wx: number, wy: number, now: number): void {
-    for (let i = 0; i < 4; i++) this.spawn(pos.x, 6 + i * 3, -pos.y, (Math.random() - 0.5) * 6, 6, (Math.random() - 0.5) * 6, 550 + i * 100, 10, 34, 0xff8a3a, 0.95, now)
-    const nd = 18
-    for (let i = 0; i < nd; i++) {
-      const a = Math.random() * 6.283, sp = 10 + Math.random() * 24
-      this.spawn(pos.x, 6, -pos.y, Math.cos(a) * sp, 14 + Math.random() * 14, Math.sin(a) * sp, 1000, 3, 1, 0x3a2a1a, 1, now)
-    }
-    for (let i = 0; i < 8; i++) this.spawn(pos.x, 8, -pos.y, wx * 0.4 + (Math.random() - 0.5) * 5, 10 + Math.random() * 6, -wy * 0.4 + (Math.random() - 0.5) * 5, 2000, 8, 48, 0x8a8478, 0.55, now)
-  }
-
-  private emitWakes3(st: SimState, now: number): void {
-    for (const sh of st.ships) {
-      if (sh.destroyed || sh.surrendered) continue
-      if (sh.side !== 'player' && !st.contacts.player.some(c => c.shipId === sh.id && !c.memory)) continue
-      if (Math.hypot(sh.vel.x, sh.vel.y) < 1.5) continue
-      if (now - (this.wakeAt.get(sh.id) ?? 0) < 110) continue
-      this.wakeAt.set(sh.id, now)
-      const p = this.rpos(sh), bx = Math.cos(sh.heading), by = Math.sin(sh.heading), hr = hitRadius(sh)
-      const sx = p.x - bx * hr * 0.7, sy = p.y - by * hr * 0.7
-      this.spawn(sx, 1.5, -sy, -bx * 1.5, 0, by * 1.5, 2200, hr * 0.4, hr * 1.3, 0xdff2f2, 0.42, now)
-    }
-  }
-
-  private updateParticles(now: number): void {
-    this.parts = this.parts.filter(pt => {
-      const age = (now - pt.born) / pt.life
-      if (age >= 1) { this.scene.remove(pt.sp); pt.sp.material.dispose(); return false }
-      const s = (now - pt.born) / 1000
-      pt.sp.position.set(pt.x0 + pt.vx * s, pt.y0 + pt.vy * s, pt.z0 + pt.vz * s)
-      pt.sp.scale.setScalar(pt.r0 + (pt.r1 - pt.r0) * age)
-      ;(pt.sp.material as THREE.SpriteMaterial).opacity = (1 - age) * pt.fade
-      return true
+    const step = Math.min(0.085, 1.15 / muzzles.length)
+    muzzles.forEach((m, i) => {
+      const delay = i * step + rnd(0, 0.03)
+      this.fx.add(now, { x: m.x + ox * 1.2, y: m.y, z: m.z + oz * 1.2, vx: ox * 20, vy: 0, vz: oz * 20, delay, life: 0.16, r0: 2.4, r1: 5.2, kind: Kind.Flash, drag: 6 })
+      this.fx.add(now, { x: m.x + ox * 3.5, y: m.y, z: m.z + oz * 3.5, vx: ox * 46, vy: 0, vz: oz * 46, delay, life: 0.13, r0: 1.6, r1: 3.2, kind: Kind.Flash, drag: 5 })
+      for (let j = 0; j < 4; j++) this.fx.add(now, { x: m.x, y: m.y, z: m.z, vx: ox * rnd(30, 62) + rnd(-7, 7), vy: rnd(-3, 7), vz: oz * rnd(30, 62) + rnd(-7, 7), delay, life: rnd(0.25, 0.6), r0: 0.16, r1: 0.05, kind: Kind.Spark, drag: 2.4, g: 8 })
+      const puffs = Math.max(3, Math.round(8 * this.q.smoke))
+      for (let j = 0; j < puffs; j++) {
+        const v = 6 + j / puffs * 62 * rnd(0.85, 1.15)
+        this.fx.add(now, {
+          x: m.x + rnd(-0.4, 0.4), y: m.y + rnd(-0.3, 0.3), z: m.z + rnd(-0.4, 0.4),
+          vx: ox * v + rnd(-2, 2), vy: rnd(0.2, 1.7), vz: oz * v + rnd(-2, 2),
+          delay: delay + j * 0.012, life: rnd(6, 10.5), r0: rnd(1.0, 1.7), r1: rnd(7, 12.5), kind: Kind.Smoke, drag: 2.4, wind: 0.72, g: -0.12, alpha: 0.78,
+        })
+      }
     })
+    if (a) a.kickV += (chaser ? 0.01 : 0.012 * count / 3) * (rel > 0 ? 1 : -1)
+    this.muzzle.position.copy(muzzles[muzzles.length >> 1]).add(new THREE.Vector3(ox * 8, 3, oz * 8))
+    this.muzzleUntil = now + muzzles.length * step + 0.12
+    this.assignBalls(st, e, muzzles, step)
+  }
+  private muzzleUntil = 0
+
+  /** Koule vzniknou v simulaci v jednom bodě; na pohled každá vyletí ze svého děla. */
+  private assignBalls(st: SimState, e: SimEvent, muzzles: THREE.Vector3[], step: number): void {
+    const fresh = st.balls.filter(b => b.side === e.side && !this.seenBalls.has(b.id) && !this.ballOff.has(b.id)
+      && e.pos && Math.hypot(b.pos.x - e.pos.x, b.pos.y - e.pos.y) < 420).slice(0, muzzles.length)
+    const now = this.now()
+    fresh.forEach((b, i) => {
+      const age = Math.max(0, st.t - e.t)
+      const x0 = b.pos.x - b.vel.x * age, z0 = -(b.pos.y - b.vel.y * age)
+      this.ballOff.set(b.id, { x: muzzles[i].x - x0, z: muzzles[i].z - z0, t: now, delay: i * step })
+    })
+  }
+
+  /** Zásah trupu: třísky a prach z místa dopadu; při palbě podél osy celou palubou. */
+  private hit(e: SimEvent, st: SimState): void {
+    const sh = st.ships.find(s => s.id === e.shipId), a = sh && this.actors.get(sh.id)
+    if (!sh || !a) return
+    const now = this.now()
+    const d = e.dir ?? 0, ux = Math.cos(d), uz = -Math.sin(d)
+    const along = Math.abs(angleDiff(d, sh.heading)), raked = along < RAKE_CONE || along > Math.PI - RAKE_CONE
+    const hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading)
+    const c = a.group.position
+    const burst = (x: number, y: number, z: number, n: number, k: number, delay: number): void => {
+      this.fx.add(now, { x, y, z, vx: 0, vy: 1, vz: 0, delay, life: 0.09, r0: 0.5 * k, r1: 1.1 * k, kind: Kind.Flash, alpha: 0.4 })
+      for (let i = 0; i < n * this.q.smoke; i++) this.fx.add(now, {
+        x, y, z, vx: -ux * rnd(-4, 14) + rnd(-9, 9), vy: rnd(4, 19) * k, vz: -uz * rnd(-4, 14) + rnd(-9, 9),
+        delay, life: rnd(1.2, 3), r0: rnd(0.14, 0.52), r1: 0.2, kind: Kind.Splinter, drag: 0.5, g: 9.8,
+      })
+      for (let i = 0; i < 2; i++) this.fx.add(now, { x, y, z, vx: -ux * 5 + rnd(-3, 3), vy: rnd(1, 4), vz: -uz * 5 + rnd(-3, 3), delay, life: rnd(1.6, 3.4), r0: 0.9, r1: 5 * k, kind: Kind.Smoke, drag: 1.8, wind: 0.7, tint: 0.5, alpha: 0.55 })
+    }
+    if (raked) {
+      // koule proletí loď po délce: vlna třísek od konce ke konci
+      const s = along < Math.PI / 2 ? 1 : -1, h = rnd(-0.3, 0.3) * a.beam
+      for (let i = 0; i < 6; i++) {
+        const f = (-0.46 + i / 5 * 0.92) * a.len * s
+        burst(c.x + hx * f - hz * h, c.y + rnd(3.4, 6), c.z + hz * f + hx * h, i === 0 ? 20 : 13, i === 0 ? 1.5 : 1.15, i * 0.045)
+      }
+    } else {
+      const f = rnd(-0.42, 0.42) * a.len
+      const side = Math.sin(angleDiff(d, sh.heading)) > 0 ? 1 : -1   // koule letí na levobok → zasáhla pravobok
+      // boční vektor pravoboku v three: (−hz, hx)
+      const b = a.beam * 0.5 * side
+      burst(c.x + hx * f - hz * b, c.y + rnd(1.2, 4.6), c.z + hz * f + hx * b, 18, 1.1, 0)
+    }
+  }
+
+  /** Dopad do vody: gejzír a kruh pěny. */
+  private splash(p: Vec2): void {
+    const now = this.now(), x = p.x, z = -p.y, y = this.ocean?.height(x, z) ?? 0
+    for (let i = 0; i < 11; i++) {
+      const k = i / 11
+      this.fx.add(now, { x: x + rnd(-0.5, 0.5), y, z: z + rnd(-0.5, 0.5), vx: rnd(-1.5, 1.5) * (1 + k), vy: 8 + k * 13, vz: rnd(-1.5, 1.5) * (1 + k), life: rnd(1.3, 2.3), r0: 0.7, r1: rnd(1.4, 2.8), kind: Kind.Spray, g: 9.8, drag: 0.25, wind: 0.2, alpha: 0.8 })
+    }
+    this.ocean?.ring(x, z, 6)
+  }
+
+  private sink(e: SimEvent): void {
+    if (!e.pos) return
+    const now = this.now(), x = e.pos.x, z = -e.pos.y
+    for (let i = 0; i < 6; i++) this.fx.add(now, { x: x + rnd(-8, 8), y: 3 + i, z: z + rnd(-8, 8), vx: rnd(-4, 4), vy: 5, vz: rnd(-4, 4), delay: i * 0.09, life: 0.5, r0: 5, r1: 13, kind: Kind.Flash })
+    for (let i = 0; i < 60; i++) this.fx.add(now, { x: x + rnd(-12, 12), y: 4, z: z + rnd(-12, 12), vx: rnd(-15, 15), vy: rnd(6, 26), vz: rnd(-15, 15), life: rnd(1.6, 3.6), r0: rnd(0.3, 0.8), r1: 0.3, kind: Kind.Splinter, g: 9.8, drag: 0.3 })
+    for (let i = 0; i < 26; i++) this.fx.add(now, { x: x + rnd(-10, 10), y: 3, z: z + rnd(-10, 10), vx: rnd(-3, 3), vy: rnd(2, 8), vz: rnd(-3, 3), delay: rnd(0, 1.5), life: rnd(7, 13), r0: 3, r1: rnd(11, 19), kind: Kind.Smoke, drag: 0.7, wind: 0.75, tint: 0.8, alpha: 0.65 })
+    for (let i = 0; i < 5; i++) this.ocean?.ring(x + rnd(-12, 12), z + rnd(-12, 12), 14)
+  }
+
+  /** Doutnající boky poškozené lodi a příďová tříšť v plné rychlosti. */
+  private ambientFx(sh: ShipState, a: Actor, v: number): void {
+    const now = this.now()
+    const hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading), c = a.group.position
+    if (v > 6 && Math.random() < 0.28 * this.q.smoke * (v / 14)) {
+      const s = Math.random() < 0.5 ? 1 : -1
+      this.fx.add(now, { x: c.x + hx * a.len * 0.45, y: 0.6, z: c.z + hz * a.len * 0.45, vx: hx * v * 0.6 - hz * s * rnd(2, 5), vy: rnd(2, 5), vz: hz * v * 0.6 + hx * s * rnd(2, 5), life: rnd(0.8, 1.4), r0: 0.4, r1: 1.7, kind: Kind.Spray, g: 9.8, wind: 0.3, drag: 0.5, alpha: 0.45 })
+    }
+    const hp = sh.hull / (sh.hullMax ?? 100)
+    if (hp < 0.35 && Math.random() < 0.10) this.fx.add(now, { x: c.x + hx * rnd(-0.3, 0.3) * a.len, y: c.y + 4, z: c.z + hz * rnd(-0.3, 0.3) * a.len, vx: 0, vy: 2.4, vz: 0, life: rnd(4, 7), r0: 1, r1: 6, kind: Kind.Smoke, wind: 0.7, drag: 0.6, tint: 0.85, alpha: 0.4 })
   }
 
   private syncBalls(st: SimState): void {
-    const seen = new Set<number>()
+    const now = this.now(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3()
+    const X = new THREE.Vector3(1, 0, 0), dir = new THREE.Vector3()
+    let n = 0
+    const alive = new Set<number>()
     for (const b of st.balls) {
-      seen.add(b.id)
-      let m = this.balls.get(b.id)
-      if (!m) {
-        const col = b.shot === 'chain' ? 0xc8d8e0 : b.shot === 'grape' ? 0xe0a060 : 0xffe08a
-        m = new THREE.Mesh(this.ballGeo, new THREE.MeshBasicMaterial({ color: col }))
-        m.scale.setScalar(2.2); this.balls.set(b.id, m); this.scene.add(m)
-      }
-      const p = this.rpos(b)
-      m.position.set(p.x, 6, -p.y)
+      alive.add(b.id)
+      const off = this.ballOff.get(b.id)
+      const age = off ? now - off.t : 9
+      if (off && age < off.delay * 0.5) continue
+      if (n >= 256) break
+      // k cíli se salva sbíhá jen zčásti, ať nedopadne do jednoho místa
+      const w = off ? Math.max(0.35, 1 - age / 1.6) : 0
+      const r = this.rpos(b)
+      p.set(r.x + (off?.x ?? 0) * w, Math.min(4.2, 0.2 + b.range * 0.028), -r.y + (off?.z ?? 0) * w)
+      dir.set(b.vel.x, 0, -b.vel.y).normalize()
+      q.setFromUnitVectors(X, dir)
+      const thin = b.shot === 'grape' ? 0.12 : 0.24
+      s.set(b.shot === 'chain' ? 0.7 : 0.6, thin, b.shot === 'chain' ? 0.7 : thin)
+      this.shot.setMatrixAt(n++, m.compose(p, q, s))
     }
-    for (const [id, m] of this.balls) if (!seen.has(id)) { this.scene.remove(m); this.balls.delete(id) }
-  }
-
-  private makeRing(col: number, inner = 1, opacity = 0.8): THREE.Mesh {
-    const g = new THREE.RingGeometry(inner, 1.12, 64)
-    const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })
-    const mesh = new THREE.Mesh(g, m)
-    mesh.rotation.x = -Math.PI / 2
-    return mesh
-  }
-
-  private buildWater(): void {
-    this.waterGeo = new THREE.PlaneGeometry(9000, 9000, 110, 110)
-    this.waterGeo.rotateX(-Math.PI / 2)
-    this.waterBase = (this.waterGeo.attributes.position.array as Float32Array).slice()
-    // per-vertex barva pro pěnu na hřebenech (jinak barva vody)
-    const vc = new Float32Array(this.waterGeo.attributes.position.count * 3)
-    for (let i = 0; i < vc.length; i += 3) { vc[i] = 0.086; vc[i + 1] = 0.396; vc[i + 2] = 0.478 }
-    this.waterGeo.setAttribute('color', new THREE.BufferAttribute(vc, 3))
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, vertexColors: true, metalness: 0.15, roughness: 0.52,
-      envMapIntensity: 0.55,
-    })
-    const water = new THREE.Mesh(this.waterGeo, mat)
-    water.renderOrder = -1
-    water.receiveShadow = true
-    this.waterMesh = water
-    this.scene.add(water)
+    this.shot.count = n
+    this.shot.instanceMatrix.needsUpdate = true
+    this.seenBalls = alive
+    for (const id of this.ballOff.keys()) if (!alive.has(id)) this.ballOff.delete(id)
   }
 
   /** Déšť jako úsečky padající kolem kamery (viditelný jen za bouřky). */
@@ -282,19 +340,15 @@ export class Plot3D implements Renderer {
     this.snapT = performance.now()
     if (this.followId === null) {
       const own = state.ships.find(s => s.side === 'player' && !s.destroyed)
-      if (own) { this.followId = own.id; this.selectedId = own.id }
+      if (own) { this.followId = own.id; this.selectedId = own.id; this.camTarget.copy(this.w3(own.pos)) }
     }
-    if (!this.islandsBuilt) { this.buildIslands(state.islands); this.islandsBuilt = true }
-    // z událostí snapshotu vytvoř 3D efekty (kouř, šplouchnutí, zásah, výbuch)
-    const now = performance.now()
-    const wx = Math.cos(state.wind.dir) * state.wind.speed
-    const wy = Math.sin(state.wind.dir) * state.wind.speed
+    if (!this.ocean) this.buildWorld(state)
     for (const e of state.events) {
       if (!e.pos) continue
-      if (e.kind === 'gunFire') this.emitGun3(e.pos, e.dir ?? 0, e.count ?? 6, wx, wy, now)
-      else if (e.kind === 'ballMiss') this.emitSplash3(e.pos, now)
-      else if (e.kind === 'ballHit') this.emitHit3(e.pos, now)
-      else if (e.kind === 'shipDestroyed') this.emitBoom3(e.pos, wx, wy, now)
+      if (e.kind === 'gunFire') this.broadside(e, state)
+      else if (e.kind === 'ballMiss') this.splash(e.pos)
+      else if (e.kind === 'ballHit') this.hit(e, state)
+      else if (e.kind === 'shipDestroyed') this.sink(e)
     }
   }
 
@@ -312,38 +366,55 @@ export class Plot3D implements Renderer {
     this.userPanned = true
     const h = this.canvas.clientHeight
     const wpp = (2 * this.dist * Math.tan((this.camera.fov * Math.PI / 180) / 2)) / h
-    this.camTarget.x -= dxPx * wpp
-    this.camTarget.z -= dyPx * wpp
+    // posun po hladině podle natočení kamery, ať mapa jede za prstem
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw)
+    const fy = dyPx * wpp / Math.max(0.35, Math.sin(this.pitch()))
+    this.camTarget.x -= dxPx * wpp * rx + fy * -rz
+    this.camTarget.z -= dxPx * wpp * rz + fy * rx
   }
   recenter(): void {
     this.userPanned = false
+    this.pitchOff = 0
     const f = this.state?.ships.find(s => s.id === this.followId)
     if (f) { const p = this.w3(this.rpos(f)); this.camTarget.set(p.x, 0, p.z) }
   }
 
-  /** obrazovka → svět přes průsečík s hladinou y=0 */
-  s2w(sx: number, sy: number): Vec2 {
-    const ndc = new THREE.Vector2((sx / this.canvas.clientWidth) * 2 - 1, -(sy / this.canvas.clientHeight) * 2 + 1)
-    this.raycaster.setFromCamera(ndc, this.camera)
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-    const hit = new THREE.Vector3()
-    if (!this.raycaster.ray.intersectPlane(plane, hit)) return { x: this.camTarget.x, y: -this.camTarget.z }
-    return { x: hit.x, y: -hit.z }
+  /** Sklon nad obzorem: zblízka pohled přes palubu, zdálky mapa shora. */
+  private pitch(): number {
+    const k = Math.max(0, Math.min(1, Math.log(this.dist / 90) / Math.log(1500 / 90)))
+    return Math.max(0.10, Math.min(1.45, 0.34 + k * 0.78 + this.pitchOff))
   }
 
-  /** raycast na lodní skupiny; vrací shipId nejbližšího zásahu */
-  pick(sx: number, sy: number): number | null {
-    if (!this.state) return null
+  private ray(sx: number, sy: number): void {
     const ndc = new THREE.Vector2((sx / this.canvas.clientWidth) * 2 - 1, -(sy / this.canvas.clientHeight) * 2 + 1)
     this.raycaster.setFromCamera(ndc, this.camera)
-    const targets: THREE.Object3D[] = []
-    this.ships.forEach(g => { if (g.visible) targets.push(g) })
-    const hits = this.raycaster.intersectObjects(targets, true)
-    for (const hit of hits) {
-      let o: THREE.Object3D | null = hit.object
-      while (o) { if (o.userData.shipId != null) return o.userData.shipId as number; o = o.parent }
+  }
+
+  /** obrazovka → svět přes průsečík s hladinou y=0 (nad obzorem daleký bod tím směrem) */
+  s2w(sx: number, sy: number): Vec2 {
+    this.ray(sx, sy)
+    const r = this.raycaster.ray
+    const t = r.direction.y < -0.004 ? Math.min(9000, -r.origin.y / r.direction.y) : 9000
+    return { x: r.origin.x + r.direction.x * t, y: -(r.origin.z + r.direction.z * t) }
+  }
+
+  /** Loď pod kurzorem: kvádr kolem lodi, zdálky zvětšený, aby šel trefit i prstem. */
+  pick(sx: number, sy: number): number | null {
+    if (!this.state) return null
+    this.ray(sx, sy)
+    let best: number | null = null, bd = Infinity
+    const box = new THREE.Box3(), inv = new THREE.Matrix4(), ray = new THREE.Ray(), hit = new THREE.Vector3()
+    for (const [id, a] of this.actors) {
+      if (!a.group.visible) continue
+      const d = this.camera.position.distanceTo(a.group.position)
+      const pad = d * 0.022
+      box.min.set(-a.len * 0.55 - pad, -4 - pad, -a.beam * 0.6 - pad)
+      box.max.set(a.len * 0.75 + pad, a.len * 0.95 + pad, a.beam * 0.6 + pad)
+      a.group.updateMatrixWorld()
+      ray.copy(this.raycaster.ray).applyMatrix4(inv.copy(a.group.matrixWorld).invert())
+      if (ray.intersectBox(box, hit) && d < bd) { bd = d; best = id }
     }
-    return null
+    return best
   }
 
   // ---------- islands ----------
@@ -359,28 +430,40 @@ export class Plot3D implements Renderer {
       for (const p of isl.poly) r += Math.hypot(p.x - cx, p.y - cy)
       r /= isl.poly.length
 
-      if (isl.kind === 'reef') {
-        const shape = this.islandShape(isl.poly)
-        const geo = new THREE.ShapeGeometry(shape); geo.rotateX(-Math.PI / 2)
-        const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2f7d84, transparent: true, opacity: 0.5, roughness: 1 }))
-        m.position.y = 0.4; grp.add(m); this.scene.add(grp); continue
-      }
+      if (isl.kind === 'reef') continue   // mělčinu kreslí voda (barva a příboj)
 
       // pláž (o něco větší, písek)
       const beach = new THREE.Mesh(
         (() => { const g = new THREE.ShapeGeometry(this.islandShape(isl.poly, cx, cy, 1.1)); g.rotateX(-Math.PI / 2); return g })(),
-        new THREE.MeshStandardMaterial({ color: 0xd8c48e, roughness: 1 }))
+        new THREE.MeshStandardMaterial({ color: 0xb9a678, roughness: 1 }))
       beach.position.y = 0.3; grp.add(beach)
       // travnatý podklad
       const grass = new THREE.Mesh(
         (() => { const g = new THREE.ShapeGeometry(this.islandShape(isl.poly)); g.rotateX(-Math.PI / 2); return g })(),
-        new THREE.MeshStandardMaterial({ color: 0x4f7d3a, roughness: 1 }))
+        new THREE.MeshStandardMaterial({ color: 0x46583a, roughness: 1 }))
       grass.position.y = 0.6; grp.add(grass)
-      // kopec (dóm) pro reliéf
-      const hill = new THREE.Mesh(
-        new THREE.SphereGeometry(r * 0.75, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0x5f8a42, roughness: 1 }))
-      hill.scale.y = (r * 0.4) / (r * 0.75)
+      // hřbet: kopule rozrušená šumem, dole porost, nahoře skála (celé ostrovy
+      // přijdou v dalším kroku, tohle jen nesmí rušit)
+      const hillGeo = new THREE.SphereGeometry(1, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2)
+      const hp = hillGeo.attributes.position as THREE.BufferAttribute
+      const hc = new Float32Array(hp.count * 3), green = new THREE.Color(0x3c5230), rock = new THREE.Color(0x6d6455), cc = new THREE.Color()
+      const nz = (u: number, v: number): number => {
+        const a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b
+        const su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv), seed = isl.poly.length + r
+        const at = (p: number, q: number): number => hashNoise(p + 50, q + 50, seed)
+        return (at(a, b) * (1 - su) + at(a + 1, b) * su) * (1 - sv) + (at(a, b + 1) * (1 - su) + at(a + 1, b + 1) * su) * sv
+      }
+      for (let k = 0; k < hp.count; k++) {
+        const hx = hp.getX(k), hy = hp.getY(k), hz = hp.getZ(k)
+        const n = nz(hx * 3, hz * 3) * 0.6 + nz(hx * 8, hz * 8) * 0.28 + nz(hx * 19, hz * 19) * 0.12
+        const y = Math.pow(hy, 1.5) * (0.35 + n * 1.15)
+        hp.setXYZ(k, hx * r * 0.82, y * r * 0.42, hz * r * 0.82)
+        cc.copy(green).lerp(rock, Math.max(0, Math.min(1, (y - 0.42) * 2.6 + (n - 0.5) * 1.6))).multiplyScalar(0.75 + n * 0.5)
+        cc.toArray(hc, k * 3)
+      }
+      hillGeo.setAttribute('color', new THREE.BufferAttribute(hc, 3))
+      hillGeo.computeVertexNormals()
+      const hill = new THREE.Mesh(hillGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))
       hill.position.set(cx, 0.6, -cy); hill.castShadow = true; hill.receiveShadow = true; grp.add(hill)
       grass.receiveShadow = true; beach.receiveShadow = true
       // stromy (kužely)
@@ -420,6 +503,7 @@ export class Plot3D implements Renderer {
   }
 
   // ---------- ships ----------
+  /** Jednoduchá loď pro třídy, které ještě nemají model z Blenderu. */
   private buildShip(sh: ShipState): THREE.Group {
     const def = SHIP_CLASSES[sh.classId]
     const grp = new THREE.Group()
@@ -513,142 +597,172 @@ export class Plot3D implements Renderer {
   // ---------- render loop ----------
   private render(): void {
     const st = this.state
-    if (!st) { this.renderer.render(this.scene, this.camera); return }
-    const now = performance.now()
-    this.exSim = Math.min((now - this.snapT) / 1000 * (this.compression || 0), 2.0)
-    const t = now / 1000
+    if (!st || !this.ocean || !this.sky) return
+    const ms = performance.now()
+    this.exSim = Math.min((ms - this.snapT) / 1000 * (this.compression || 0), 2.0)
+    const t = this.now(), dt = Math.min(0.1, t - this.lastT)
+    this.adapt(t - this.lastT)
+    this.lastT = t
 
-    this.storm += (storminess(st.wind.speed) - this.storm) * 0.03
-    this.updateWeather()
-    this.animateWater(t)
-    this.syncShips(st, t)
-    this.syncBalls(st)
-    this.emitWakes3(st, now)
-    this.updateParticles(now)
-    this.updateRings(st)
+    this.storm += (storminess(st.wind.speed) - this.storm) * 0.02
+    this.windV.set(Math.cos(st.wind.dir), 0, -Math.sin(st.wind.dir)).multiplyScalar(st.wind.speed)
+    this.ocean.setWind(st.wind.speed, st.wind.dir, false)
+    this.syncShips(st, t, dt)
     this.updateCamera(st)
+    this.updateLight(t)
+    this.syncBalls(st)
+    this.syncTactics(st)
+
+    const live = new Map<number, { x: number; z: number; dx: number; dz: number; v: number }>()
+    for (const sh of st.ships) {
+      const a = this.actors.get(sh.id)
+      if (!a || !a.group.visible || sh.destroyed) continue
+      const v = Math.hypot(sh.vel.x, sh.vel.y), dx = Math.cos(sh.heading), dz = -Math.sin(sh.heading)
+      live.set(sh.id, { x: a.group.position.x, z: a.group.position.z, dx, dz, v })
+      this.ocean.trail(sh.id, a.group.position.x, a.group.position.z, dx, dz, v, a.len, a.beam)
+      if (this.compression > 0) this.ambientFx(sh, a, v)
+    }
+    this.ocean.update(this.renderer, t, this.camTarget, this.dist, this.sky.fog, this.fogFar(), live)
+    this.fx.update(t, this.windV, this.sky.uniforms.uSunDir.value, this.sun.color, this.sun.intensity * 0.32,
+      this.ambient, this.sky.fog, this.fogFar(), this.camera)
     this.renderer.render(this.scene, this.camera)
   }
 
-  /** Aplikuje počasí (0 klid .. 1 bouřka) na mlhu, oblohu, slunce, vodu a déšť. */
-  private updateWeather(): void {
-    const s = this.storm
-    // obloha + mlha: za bouřky tmavší šedá a hustší
-    const skyR = 0x8f - (0x8f - 0x44) * s, skyG = 0xbd - (0xbd - 0x4c) * s, skyB = 0xcf - (0xcf - 0x54) * s
-    const sky = (skyR << 16) | (skyG << 8) | skyB
-    ;(this.scene.background as THREE.Color).setHex(sky)
-    this.scene.fog!.color.setHex(sky)
-    ;(this.scene.fog as THREE.Fog).near = 2000 - s * 900
-    ;(this.scene.fog as THREE.Fog).far = 7600 - s * 4200
-    // slunce slábne, kotouč mizí
-    this.sun.intensity = 1.25 - s * 0.7
-    ;(this.sunDisc.material as THREE.SpriteMaterial).opacity = 0.95 * (1 - s)
-    // voda tmavne a je drsnější (matnější odraz)
-    const wm = this.waterMesh.material as THREE.MeshStandardMaterial
-    wm.roughness = 0.52 + s * 0.3
-    wm.envMapIntensity = 0.55 * (1 - s * 0.7)
-    // déšť
-    this.rain.visible = s > 0.32
+  /** Nestíhá-li zařízení, ubere se rozlišení a pak stíny (jen dolů, ať obraz nepulzuje). */
+  private adapt(frame: number): void {
+    if (this.q.locked || document.hidden || frame > 0.5) return
+    this.frames++
+    if (frame > 1 / 27) this.slow++
+    if (this.frames < 90) return
+    if (this.slow > 50) {
+      if (this.q.ratio > 1) { this.q.ratio = Math.max(1, this.q.ratio - 0.5); this.renderer.setPixelRatio(this.q.ratio); this.resize() }
+      else if (this.q.shadows) { this.q.shadows = false; this.sun.castShadow = false }
+    }
+    this.frames = this.slow = 0
+  }
+
+  private fogFar(): number { return 6500 - this.storm * 3300 }
+
+  private updateLight(t: number): void {
+    const s = this.storm, l = this.light, sky = this.sky!
+    sky.setStorm(s)
+    sky.update(t, this.camera.position)
+    const dir = sky.uniforms.uSunDir.value
+    this.sun.color.setHex(l.sun)
+    this.sun.intensity = l.sunPower * (1 - s * 0.72)
+    // stínová kamera sleduje střed dění a roste se vzdáleností
+    const r = Math.max(70, Math.min(420, this.dist * 0.75)), c = this.sun.shadow.camera
+    if (Math.abs(c.right - r) > r * 0.08) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 10; c.far = 1800; c.updateProjectionMatrix() }
+    this.sun.position.copy(this.camTarget).addScaledVector(dir, 900)
+    this.sun.target.position.copy(this.camTarget)
+    this.sun.target.updateMatrixWorld()
+    this.hemi.color.copy(sky.uniforms.uZenith.value).lerp(sky.uniforms.uHorizon.value, 0.55)
+    this.hemi.intensity = l.ambient * (1.5 - s * 0.35)
+    this.ambient.copy(this.hemi.color).multiplyScalar(0.42)
+    const f = this.scene.fog as THREE.Fog
+    f.color.copy(sky.fog); f.near = 1200 - s * 700; f.far = this.fogFar() * 1.25
+    this.renderer.setClearColor(sky.fog, 1)
+    // společné světlo salvy: poblikává, dokud běží záblesky po boku
+    const on = this.muzzleUntil - t
+    this.muzzle.intensity = on > 0 ? rnd(500, 1300) : this.muzzle.intensity * 0.6
+    if (this.muzzle.intensity < 1) this.muzzle.intensity = 0
+
+    this.rain.visible = s > 0.8
     if (this.rain.visible) {
-      ;(this.rain.material as THREE.LineBasicMaterial).opacity = (s - 0.32) / 0.68 * 0.5
+      ;(this.rain.material as THREE.LineBasicMaterial).opacity = (s - 0.8) / 0.2 * 0.3
       const pos = this.rain.geometry.attributes.position.array as Float32Array
-      const cx = this.camTarget.x, cz = this.camTarget.z
-      const fall = 260 + s * 180, dt = 0.016
+      const cx = this.camera.position.x, cz = this.camera.position.z, top = this.camera.position.y + 120
       for (let i = 0; i < this.rainDrops.length; i++) {
         const d = this.rainDrops[i]
-        d.y -= fall * dt
-        if (d.y < 0) { d.y = 420 + Math.random() * 80; d.x = (Math.random() - 0.5) * 700; d.z = (Math.random() - 0.5) * 700 }
-        const j = i * 6
-        pos[j] = cx + d.x; pos[j + 1] = d.y; pos[j + 2] = cz + d.z
-        pos[j + 3] = cx + d.x + 2; pos[j + 4] = d.y - d.len; pos[j + 5] = cz + d.z + 2
+        d.y -= 5
+        if (d.y < 0) d.y += 500
+        const j = i * 6, y = top - 200 + d.y * 0.5
+        pos[j] = cx + d.x * 0.5; pos[j + 1] = y; pos[j + 2] = cz + d.z * 0.5
+        pos[j + 3] = pos[j] + this.windV.x * 0.09; pos[j + 4] = y - d.len * 0.35; pos[j + 5] = pos[j + 2] + this.windV.z * 0.09
       }
       this.rain.geometry.attributes.position.needsUpdate = true
     }
   }
 
-  private animateWater(t: number): void {
-    const pos = this.waterGeo.attributes.position
-    const colAttr = this.waterGeo.attributes.color
-    const base = this.waterBase
-    const arr = pos.array as Float32Array
-    const col = colAttr.array as Float32Array
-    for (let i = 0; i < arr.length; i += 3) {
-      const x = base[i], z = base[i + 2]
-      const h = Math.sin(x * 0.012 + t * 1.1) * 2.2 + Math.sin(z * 0.017 - t * 0.9) * 1.8
-        + Math.sin((x + z) * 0.03 + t * 1.6) * 0.8
-      arr[i + 1] = h
-      // pěna na nejvyšších hřebenech
-      const foam = Math.max(0, (h - 3.4) / 1.4)
-      const ci = i
-      col[ci] = 0.086 + foam * 0.8; col[ci + 1] = 0.396 + foam * 0.5; col[ci + 2] = 0.478 + foam * 0.42
-    }
-    pos.needsUpdate = true
-    colAttr.needsUpdate = true
-    this.waterGeo.computeVertexNormals()
+  private newActor(sh: ShipState): Actor {
+    const group = new THREE.Group()
+    const model = hasModel(sh.classId) ? new ShipModel(sh, this.noise, this.q.lod) : null
+    const stand = this.buildShip(sh)
+    group.add(stand)
+    if (model) group.add(model.group)
+    this.scene.add(group)
+    const L = Math.max(9, hitRadius(sh) * 1.7)
+    const k = modelScale(sh.classId)
+    return { group, model, stand, side: sh.side, len: model ? MODEL_LEN * k : L, beam: model ? MODEL_BEAM * k : L * 0.34, pitch: 0, roll: 0, y: 0, kick: 0, kickV: 0 }
   }
 
-  private syncShips(st: SimState, t: number): void {
+  private syncShips(st: SimState, t: number, dt: number): void {
     const seen = new Set<number>()
+    const o = this.ocean!
     for (const sh of st.ships) {
-      const isPlayer = sh.side === 'player'
       const con = st.contacts.player.find(c => c.shipId === sh.id)
-      if (!isPlayer && !con) continue          // neviditelné nepřátele nekreslíme
+      if (sh.side !== 'player' && !con) continue          // neviditelné nepřátele nekreslíme
       seen.add(sh.id)
-      let g = this.ships.get(sh.id)
-      if (!g) { g = this.buildShip(sh); this.ships.set(sh.id, g); this.scene.add(g) }
+      let a = this.actors.get(sh.id)
+      // odhalená Q-loď změní stranu, a tím i barvy a vlajku
+      if (a && a.side !== sh.side) { this.scene.remove(a.group); a.model?.dispose(); a = undefined }
+      if (!a) { a = this.newActor(sh); this.actors.set(sh.id, a) }
+      if (a.stand && a.model?.ready) { a.group.remove(a.stand); a.stand = null }
       const p = con?.memory ? con.pos : this.rpos(sh)
-      const v3 = this.w3(p)
-      // jemné houpání na vlnách (bob + roll + pitch) — loď žije na hladině
-      const ph = sh.id * 1.7, amp = sh.destroyed ? 0 : 1
-      g.position.set(v3.x, Math.sin(t * 1.3 + ph) * hitRadius(sh) * 0.04 * amp, v3.z)
-      g.rotation.set(Math.sin(t * 0.9 + ph * 1.3) * 0.03 * amp, sh.heading, Math.sin(t * 1.1 + ph) * 0.05 * amp, 'YXZ')
-      g.visible = !sh.destroyed
-      // plachty dolů / loď vzdána
-      const sails = g.userData.sails as THREE.Mesh[] | undefined
-      if (sails) for (const s of sails) s.visible = sh.sailsUp && !sh.destroyed && !sh.surrendered
+      const x = p.x, z = -p.y, hx = Math.cos(sh.heading), hz = -Math.sin(sh.heading)
+      const L = a.len * 0.36, B = a.beam * 0.42
+      const fort = SHIP_CLASSES[sh.classId]?.hullCode === 'FORT'
+      const wind = windAt(st, sh.pos)
+      if (fort) a.y = a.pitch = a.roll = 0
+      else {
+        // trup leží na skutečných vlnách; setrvačnost je tlumí
+        const f = o.height(x + hx * L, z + hz * L), b = o.height(x - hx * L, z - hz * L)
+        const s = o.height(x - hz * B, z + hx * B), l = o.height(x + hz * B, z - hx * B)
+        const k = 1 - Math.exp(-dt * 1.7)
+        a.y += ((f + b + s + l) / 4 * 0.8 - a.y) * k
+        a.pitch += (Math.atan2(f - b, 2 * L) * 0.75 - a.pitch) * k
+        // náklon od větru: plné plachty tlačí loď na závětrný bok
+        const rel = angleDiff(wind.dir, sh.heading)
+        const heel = sh.sailsUp && !sh.surrendered ? Math.sin(rel) * Math.min(0.15, wind.speed * 0.0105) * sh.trim * sh.subsystems.rigging : 0
+        a.roll += (Math.atan2(l - s, 2 * B) * 0.45 - heel - a.roll) * k
+        a.kickV += (-a.kick * 7 - a.kickV * 1.6) * dt
+        a.kick += a.kickV * dt
+      }
+      a.group.position.set(x, a.y, z)
+      a.group.rotation.set(a.roll + a.kick, sh.heading, a.pitch, 'YXZ')
+      a.group.visible = !sh.destroyed
+      if (sh.destroyed) { o.dropTrail(sh.id); continue }
+      a.model?.update(sh, wind, t, dt, this.camera.position.distanceTo(a.group.position), this.sky!.uniforms.uSunDir.value, this.sun.color)
+      const sails = a.stand?.userData.sails as THREE.Mesh[] | undefined
+      if (sails) for (const s of sails) s.visible = sh.sailsUp && !sh.surrendered
     }
-    // odeber lodě, které zmizely z pohledu
-    for (const [id, g] of this.ships) {
-      if (!seen.has(id)) { this.scene.remove(g); this.ships.delete(id) }
+    for (const [id, a] of this.actors) {
+      if (seen.has(id)) continue
+      this.scene.remove(a.group); a.model?.dispose(); this.actors.delete(id); o.dropTrail(id)
     }
   }
 
-  private updateRings(st: SimState): void {
-    const place = (ring: THREE.Mesh, id: number | null): void => {
-      ring.visible = false
-      if (id == null) return
-      const sh = st.ships.find(s => s.id === id && !s.destroyed)
-      if (!sh) return
-      if (sh.side !== 'player') {
-        const con = st.contacts.player.find(c => c.shipId === id)
-        if (!con) return
-      }
-      const p = this.w3(this.rpos(sh))
-      const r = Math.max(12, hitRadius(sh) * 2)
-      ring.position.set(p.x, 1.5, p.z); ring.scale.set(r, r, r); ring.visible = true
-    }
-    place(this.selRing, this.selectedId)
-    place(this.tgtRing, this.targetId)
-
-    // kružnice dostřelu (na hladině): vlastní vybraná loď a zaměřený cíl
-    const range = (ring: THREE.Mesh, id: number | null, own: boolean): void => {
-      ring.visible = false
-      if (id == null) return
-      const sh = st.ships.find(s => s.id === id && !s.destroyed)
-      if (!sh) return
-      let cls = sh.classId
-      if (!own && sh.side !== 'player') {
-        const con = st.contacts.player.find(c => c.shipId === id)
-        if (!con || con.idQuality < 1) return
-        cls = con.classGuess ?? sh.classId
-      }
-      const gr = SHIP_CLASSES[cls]?.gunRange ?? 0
-      if (gr <= 0) return
-      const p = this.w3(sh.side === 'player' ? this.rpos(sh) : (st.contacts.player.find(c => c.shipId === id)?.memory ? (st.contacts.player.find(c => c.shipId === id)!.pos) : this.rpos(sh)))
-      ring.position.set(p.x, 0.8, p.z); ring.scale.set(gr, gr, gr); ring.visible = true
-    }
-    range(this.selRange, this.selectedId, true)
-    range(this.tgtRange, this.targetId, false)
+  /** Dostřel, palebné úhly boků a návětří cíle — kreslí je sama hladina. */
+  private syncTactics(st: SimState): void {
+    const find = (id: number | null): ShipState | undefined =>
+      id === null ? undefined : st.ships.find(s => s.id === id && !s.destroyed && this.actors.get(s.id)?.group.visible)
+    const own = find(this.selectedId), tgt = find(this.targetId)
+    const con = tgt && st.contacts.player.find(c => c.shipId === tgt.id)
+    const at = (s: ShipState): THREE.Vector3 => this.actors.get(s.id)!.group.position
+    const mine = own?.side === 'player' ? own : undefined
+    this.ocean!.setTactics({
+      windDir: st.wind.dir,
+      own: mine ? {
+        x: at(mine).x, z: at(mine).z, r: this.actors.get(mine.id)!.len * 0.5, range: SHIP_CLASSES[mine.classId]?.gunRange ?? 0,
+        heading: mine.heading,
+        port: mine.reloadPort <= 0 && effectiveGuns(mine, 'port') > 0 ? 1 : 0, stbd: mine.reloadStbd <= 0 && effectiveGuns(mine, 'stbd') > 0 ? 1 : 0,
+      } : null,
+      target: tgt ? {
+        x: at(tgt).x, z: at(tgt).z, r: this.actors.get(tgt.id)!.len * 0.5,
+        // dostřel cíle jen když hlídka třídu zná
+        range: con && con.idQuality >= 1 ? SHIP_CLASSES[con.classGuess]?.gunRange ?? 0 : 0,
+      } : null,
+    })
   }
 
   private updateCamera(st: SimState): void {
@@ -660,19 +774,14 @@ export class Plot3D implements Renderer {
         this.camTarget.z += (p.z - this.camTarget.z) * 0.16
       }
     }
-    // kamera: jihovýchodně nad cílem, sklon ~49° (pohled shora s hloubkou)
-    const pitch = 0.86   // rad nad horizontem
-    const yaw = 0.6
-    const cx = this.camTarget.x + Math.cos(pitch) * Math.sin(yaw) * this.dist
-    const cz = this.camTarget.z + Math.cos(pitch) * Math.cos(yaw) * this.dist
-    const cy = Math.sin(pitch) * this.dist
-    this.camera.position.set(cx, cy, cz)
-    this.camera.lookAt(this.camTarget)
-    // slunce (a jeho stínová kamera) sleduje střed dění
-    this.sun.position.set(this.camTarget.x + SUN_DIR.x * 700, SUN_DIR.y * 700, this.camTarget.z + SUN_DIR.z * 700)
-    this.sun.target.position.copy(this.camTarget)
-    this.sun.target.updateMatrixWorld()
-    this.sunDisc.position.set(this.camera.position.x + SUN_DIR.x * 4000, SUN_DIR.y * 4000, this.camera.position.z + SUN_DIR.z * 4000)
+    const pitch = this.pitch(), cp = Math.cos(pitch)
+    this.camera.position.set(
+      this.camTarget.x + cp * Math.sin(this.yaw) * this.dist,
+      Math.max(5, Math.sin(pitch) * this.dist),
+      this.camTarget.z + cp * Math.cos(this.yaw) * this.dist)
+    // zblízka se míří na plachty, zdálky na hladinu
+    this.camera.lookAt(this.camTarget.x, 18 * Math.max(0, 1 - this.dist / 700), this.camTarget.z)
+    this.camera.updateMatrixWorld()
   }
 
   private bindInput(): void {
@@ -680,22 +789,27 @@ export class Plot3D implements Renderer {
       e.preventDefault()
       this.zoomStep(e.deltaY < 0 ? 1.12 : 1 / 1.12)
     }, { passive: false })
-    // posun jen JEDNÍM ukazatelem — druhý prst = pinch (zoom řeší TouchInput),
-    // pan se do něj neplete (jinak by druhý pointerdown přepsal kotvu → cukání)
-    let armed = false, moved = false, last = { x: 0, y: 0 }
+    // jeden ukazatel = posun, pravé tlačítko (nebo Alt) = otáčení a sklon kamery;
+    // druhý prst je pinch (zoom řeší TouchInput) a posun se do něj neplete
+    let armed = false, moved = false, orbit = false, last = { x: 0, y: 0 }
     let active: number | null = null
     const pointers = new Set<number>()
     this.canvas.addEventListener('pointerdown', e => {
       pointers.add(e.pointerId)
-      if (pointers.size === 1) { armed = true; moved = false; active = e.pointerId; last = { x: e.clientX, y: e.clientY } }
-      else { armed = false; active = null }
+      if (pointers.size === 1) {
+        armed = true; moved = false; orbit = e.button === 2 || e.altKey; active = e.pointerId
+        last = { x: e.clientX, y: e.clientY }
+      } else { armed = false; active = null }
     })
     window.addEventListener('pointermove', e => {
       if (!armed || e.pointerId !== active || pointers.size !== 1) return
       const dx = e.clientX - last.x, dy = e.clientY - last.y
       if (!moved && Math.hypot(dx, dy) < 5) return
       moved = true
-      this.panByScreen(dx, dy)
+      if (orbit) {
+        this.yaw -= dx * 0.006
+        this.pitchOff = Math.max(-0.9, Math.min(0.9, this.pitchOff + dy * 0.005))
+      } else this.panByScreen(dx, dy)
       last = { x: e.clientX, y: e.clientY }
     })
     const release = (e: PointerEvent): void => {

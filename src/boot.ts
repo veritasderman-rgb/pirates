@@ -1,5 +1,5 @@
 /**
- * Zavaděč: podle volby hráče (?r=3d nebo uložený přepínač) stáhne 2D, nebo 3D
+ * Zavaděč: podle volby hráče (?r=3d, která se zapamatuje, nebo uložený přepínač) stáhne 2D, nebo 3D
  * renderer a teprve pak spustí hru. Když 3D nejde načíst nebo chybí WebGL,
  * hra naběhne ve 2D.
  */
@@ -7,7 +7,11 @@ import { setRenderer } from './ui/active-renderer'
 
 const want3d = (): boolean => {
   const q = new URLSearchParams(location.search).get('r')
-  if (q) return q === '3d'
+  if (q) {
+    // hra mezi misemi přechází na čistou adresu; bez uložení by se 3D z odkazu ztratilo
+    try { localStorage.setItem('r3d', q === '3d' ? '1' : '0') } catch { /* ignore */ }
+    return q === '3d'
+  }
   try { return localStorage.getItem('r3d') === '1' } catch { return false }
 }
 
