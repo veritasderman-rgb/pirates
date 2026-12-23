@@ -5,9 +5,22 @@
  */
 import type { ShipMods, ShipCondition } from '../sim/types'
 import { t, tp } from '../i18n/core'
+import { SHIP_CLASSES } from './defs'
+import { choiceById } from './choices'
 
 export type UpKey = 'gun' | 'hull' | 'speed' | 'acc' | 'board'
 export type Upgrades = Record<UpKey, number>
+
+/** Zajatá loď: čeká na rozhodnutí, nebo už pluje s hráčem. */
+export interface PrizeShip {
+  id: string
+  classId: string
+  /** anglické jméno (klíč překladu) */
+  name: string
+  condition: ShipCondition
+  /** sazba výkupu: 1, z opakované mise REPLAY_RATE */
+  rate: number
+}
 
 export interface Profile {
   money: number
@@ -16,6 +29,11 @@ export interface Profile {
   flagship: string    // třída aktuálně velené vlajkové lodi
   fleet: string[]     // vlastněné trupy (loděnice)
   condition: Record<string, ShipCondition>  // opotřebení trupů (per classId), nese se mezi misemi
+  prizes: PrizeShip[]     // zajaté lodě ve flotile (nejvýš FLEET_MAX, viz prizes.ts)
+  pending: PrizeShip[]    // kořist z poslední bitvy, o které hráč ještě nerozhodl
+  escort: string | null   // id lodi z `prizes`, která pluje do misí s hráčem
+  decisions: Record<string, string>  // volba → vybraná možnost (choices.ts), napořád
+  openChoice: string | null          // volba, na kterou hráč ještě neodpověděl
 }
 
 const KEY = 'pirates.profile.v1'
@@ -24,7 +42,28 @@ export const STARTER_HULL = 'sloop-albion'
 const fresh = (): Profile => ({
   money: 0, up: { gun: 0, hull: 0, speed: 0, acc: 0, board: 0 }, cleared: [],
   flagship: STARTER_HULL, fleet: [STARTER_HULL], condition: {},
+  prizes: [], pending: [], escort: null, decisions: {}, openChoice: null,
 })
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** Zajaté lodě z úložiště: co nedává smysl, se zahodí (starší či poškozený profil). */
+function readPrizes(v: unknown): PrizeShip[] {
+  if (!Array.isArray(v)) return []
+  return v.filter(isRecord)
+    .filter(x => typeof x.id === 'string' && typeof x.name === 'string' && typeof x.classId === 'string' && SHIP_CLASSES[x.classId])
+    .map(x => ({
+      id: x.id as string, name: x.name as string, classId: x.classId as string,
+      condition: { ...pristineCondition(), ...(isRecord(x.condition) ? x.condition : {}) },
+      rate: typeof x.rate === 'number' && x.rate >= 0 && x.rate <= 1 ? x.rate : REPLAY_RATE,
+    }))
+}
+
+function readDecisions(v: unknown): Record<string, string> {
+  if (!isRecord(v)) return {}
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] =>
+    !!choiceById(e[0])?.options.some(o => o.id === e[1])))
+}
 
 export function loadProfile(): Profile {
   try {
@@ -35,7 +74,14 @@ export function loadProfile(): Profile {
     const fleet = Array.isArray(p.fleet) && p.fleet.length ? p.fleet : f.fleet
     const flagship = p.flagship && fleet.includes(p.flagship) ? p.flagship : fleet[0]
     const condition = (p.condition && typeof p.condition === 'object') ? p.condition : {}
-    return { ...f, ...p, up: { ...f.up, ...p.up }, fleet, flagship, condition }
+    const prizes = readPrizes(p.prizes).slice(0, 2)
+    const decisions = readDecisions(p.decisions)
+    return {
+      ...f, ...p, up: { ...f.up, ...p.up }, fleet, flagship, condition,
+      prizes, pending: readPrizes(p.pending), decisions,
+      escort: prizes.some(x => x.id === p.escort) ? p.escort! : null,
+      openChoice: typeof p.openChoice === 'string' && choiceById(p.openChoice) && !decisions[p.openChoice] ? p.openChoice : null,
+    }
   } catch { return fresh() }
 }
 
@@ -132,9 +178,12 @@ export function prefersOwn(ownClass: string, missionClass: string): boolean {
   return canSailOwn(ownClass, missionClass) && hullRank(ownClass) > hullRank(missionClass)
 }
 
-/** Odměna za misi: kořist (zajaté) vydělá výrazně víc než potopené. */
+/** opakovaná mise platí jen část (odměna i prodej kořisti) */
+export const REPLAY_RATE = 0.4
+
+/** Odměna za misi. Obsazené lodě tu nejsou: vynesou až prodejem (prizes.ts). */
 export interface MissionResult {
-  missionId: string; win: boolean; enemySunk: number; prizes: number; objectivesDone: number
+  missionId: string; win: boolean; enemySunk: number; objectivesDone: number
   /** lodě, které spustily vlajku, ale výsadek na ně nevkročil */
   struck?: number
 }
@@ -144,10 +193,22 @@ export function computeReward(r: MissionResult, alreadyCleared: boolean): { tota
   if (!r.win) return { total: 0, parts: [] }
   const parts: RewardBreak[] = [{ label: t('Victory'), coins: 100 }]
   if (r.enemySunk) parts.push({ label: tp('Sunk ({n}×)', { n: r.enemySunk }), coins: r.enemySunk * 45 })
-  if (r.prizes) parts.push({ label: tp('Prizes — captured ({n}×)', { n: r.prizes }), coins: r.prizes * 180 })
   if (r.struck) parts.push({ label: tp('Struck their colours ({n}×)', { n: r.struck }), coins: r.struck * 60 })
   if (r.objectivesDone) parts.push({ label: tp('Objectives met ({n}×)', { n: r.objectivesDone }), coins: r.objectivesDone * 40 })
   let total = parts.reduce((s, p) => s + p.coins, 0)
-  if (alreadyCleared) { total = Math.round(total * 0.4); parts.push({ label: t('Replay (×0.4)'), coins: 0 }) }
+  if (alreadyCleared) { total = Math.round(total * REPLAY_RATE); parts.push({ label: t('Replay (×0.4)'), coins: 0 }) }
   return { total, parts }
+}
+
+/**
+ * Zapíše rozhodnutí a vyplatí jeho peníze. Podruhé už nic: co jednou padlo,
+ * opakováním mise nezměníš ani znovu nezpeněžíš.
+ */
+export function decide(p: Profile, choiceId: string, optionId: string): boolean {
+  const opt = choiceById(choiceId)?.options.find(o => o.id === optionId)
+  if (!opt || p.decisions[choiceId]) return false
+  p.decisions[choiceId] = optionId
+  p.money += opt.coins ?? 0
+  if (p.openChoice === choiceId) p.openChoice = null
+  return true
 }

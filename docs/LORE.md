@@ -404,8 +404,8 @@ po řadovou bitvu:
    S Fortunou a spojeneckou brigou rozbij smečku a zajmi *Silase Rourka*. Ten
    vydá poslední kus sítě: **almirante Herrera**, úžina u Tří majáků.
 6. **Úžina u Tří majáků** — řadová bitva. Albionské lodě proti castillské
-   **řadové lodi Trueno** a fregatě *Rayo*. Konec 1. dějství: Herrera padne,
-   ale de Vega, ruka za vším, unikne. Otevřená válka začíná.
+   **řadové lodi Trueno** a fregatě *Rayo*. Konec 1. dějství: Herrera je
+   poražen a zajat, ale de Vega, ruka za vším, unikne. Otevřená válka začíná.
 7. **Odveta** — Castilla vrací úder: eskadra fregat napadá albionskou stanici.
    Zaženeš ji svou eskadrou (3+ lodě).
 8. **Lov na de Vegu** — honba za de Vegou; kurýr ti unikne, ale rozbiješ mu
@@ -418,6 +418,26 @@ po řadovou bitvu:
 11. **Koruna** (finále) — velká flotilová bitva. Tvá flotila proti de Vegově
     vlajkové lodi **Corona** a zbytku castillské moci. Ukonči de Vegovu hru
     o Halcyon.
+
+### Rozhodnutí mezi misemi
+
+Data jsou v `src/data/choices.ts`. Každá možnost něco dá a něco vezme.
+
+- **Po misi 3 — kapitán Salazar ze Santa Rosy.** Vyslechnout ho (kurýr má menší
+  náskok, baterie stojí v pohotovosti), nebo ho vysadit na čestné slovo (baterie
+  v Punta Negře dlouho mlčí, kurýr je varovaný).
+- **Po misi 4 — pošta z Céfira.** Podstrčit Rourkovi padělaný rozkaz (slabší
+  baterie, lepší dělostřelci na Černém příboji), nebo ji poslat Thornovi (peníze
+  a dělostřelci pro Ostříže, silnější šalupy).
+- **Po misi 5 — Silas Rourke, padl-li živý do rukou.** Pustit ho (jeho lidé
+  pořežou takeláž Raya, admiralita pošle starý prach), nebo ho předat admiralitě
+  (odměna a Trueno se špatným prachem, ale Bratrstvo se přidá k odvetě). V misi 11 se vrátí
+  jeho plachty, nebo zpráva o popravě.
+- **Po misi 6 — almirante Herrera.** Vyměnit ho za čtyřicet dělostřelců, nechat ho
+  napsat králi proti de Vegovi, nebo ho nechat vykoupit rodinou. Projeví se v misi 7
+  a u Cádizu.
+- **Po misi 8 — rozkaz k Cádizu.** Vyplout hned (nepřítel není připravený, do
+  Fortuny teče), nebo opravit eskadru (Cádiz opravuje taky).
 
 Kampaň roste v měřítku: od šalupy v úžině po flotilu řadových lodí v rejdě
 Cádizu. Padne-li ti velitelská loď, **admirál přenese vlajku** na jinou loď

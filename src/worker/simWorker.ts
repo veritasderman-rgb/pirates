@@ -4,11 +4,10 @@
  */
 import { sim } from '../sim/engine'
 import { SIM_DT } from '../sim/constants'
-import { SCENARIOS } from '../data/missions'
 import { applyFlagshipLoadout } from '../sim/loadout'
 import { setActiveLang } from '../i18n/core'
 import { localizeScenario } from '../i18n/scenario'
-import type { Scenario, SimState, WorkerInMsg, WorkerOutMsg } from '../sim/types'
+import type { SimState, WorkerInMsg, WorkerOutMsg } from '../sim/types'
 
 const TICK_MS = 50
 const MAX_STEPS = 20_000
@@ -19,10 +18,6 @@ let stepAcc = 0
 
 const post = (msg: WorkerOutMsg): void => {
   ;(self as unknown as { postMessage(m: unknown): void }).postMessage(msg)
-}
-
-function loadScenario(id: string): Scenario {
-  return SCENARIOS[id] ?? SCENARIOS.mission01
 }
 
 function sendSnapshot(): void {
@@ -37,10 +32,10 @@ self.onmessage = (e: MessageEvent<WorkerInMsg>) => {
     case 'init': {
       // jazyk ze zprávy (worker nemá localStorage) — PŘED lokalizací scénáře
       setActiveLang(msg.lang ?? 'en')
-      // skirmish posílá hotový scénář přímo (není v SCENARIOS); kampaň jen id.
-      // Lokalizace vrací hlubokou kopii → texty v aktivním jazyce a modulové
+      // scénář přichází hotový: kampaň ho skládá v data/prepare.ts (následky
+      // voleb, doprovod), skirmish v data/skirmish.ts. Lokalizace vrací hlubokou kopii → texty v aktivním jazyce a modulové
       // objekty misí zůstávají nedotčené (trigger.fired se nepropisuje zpět).
-      const scenario = localizeScenario(msg.scenario ?? loadScenario(msg.scenarioId))
+      const scenario = localizeScenario(msg.scenario)
       state = sim.create(scenario)
       applyFlagshipLoadout(state, msg.flagshipClass, msg.upgrades, msg.condition)
       compression = 0

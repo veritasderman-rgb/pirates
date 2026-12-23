@@ -16,6 +16,7 @@ import { add, angleDiff, angleOf, dist, fromAngle, len, norm, scale, sub, dot } 
 import { SHIP_CLASSES } from '../data/defs'
 import { rand } from './rng'
 import { blocksLine } from './terrain'
+import { noteHit, noteSalvo } from './stats'
 
 /** poloměr trupu pro zásah (m) — škáluje s tonáží třídy */
 export function hitRadius(ship: ShipState): number {
@@ -170,10 +171,11 @@ export function fireBroadside(
       id: state.nextId++, side: ship.side, shot,
       pos: add(ship.pos, scale(fromAngle(broadsideDir(ship, side)), hitRadius(ship) * 0.6)),
       vel: fromAngle(ang, BALL_SPEED),
-      targetId: target.id, range: def.gunRange * 1.15, damage: dmgPer * reach,
+      targetId: target.id, range: def.gunRange * 1.15, damage: dmgPer * reach, from: ship.id,
     })
   }
   ship.ammo -= n
+  noteSalvo(state, ship, shot, n, d, false)
   if (side === 'port') ship.reloadPort = RELOAD_TIME
   else ship.reloadStbd = RELOAD_TIME
 
@@ -221,10 +223,11 @@ export function fireChaser(
       id: state.nextId++, side: ship.side, shot,
       pos: add(ship.pos, scale(fromAngle(dir), hitRadius(ship) * 0.9)),
       vel: fromAngle(baseAng + jitter, BALL_SPEED),
-      targetId: target.id, range: def.gunRange * 1.1, damage: dmgPer * shotReach(shot, d, def.gunRange),
+      targetId: target.id, range: def.gunRange * 1.1, damage: dmgPer * shotReach(shot, d, def.gunRange), from: ship.id,
     })
   }
   ship.ammo -= n
+  noteSalvo(state, ship, shot, n, d, true)
   if (end === 'bow') ship.reloadBow = CHASE_RELOAD
   else ship.reloadStern = CHASE_RELOAD
 
@@ -333,6 +336,8 @@ export function applyHit(state: SimState, ship: ShipState, ball: Ball, from: Vec
   ship.morale = Math.max(0, ship.morale
     - (before - ship.hull) / hp * MORALE_HULL_WEIGHT * 0.1
     - (crewBefore - ship.subsystems.crew) * MORALE_CREW_LOSS)
+
+  noteHit(state, ship, ball, raked, before - ship.hull, crewBefore - ship.subsystems.crew)
 
   // vizuální zásah (kouř/tříska na plotu) — text nese samostatná hláška níže
   state.events.push({

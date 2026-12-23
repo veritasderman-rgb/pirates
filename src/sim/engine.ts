@@ -14,6 +14,7 @@ import { updateCrew } from './crew'
 import { collectAIOrders } from './ai'
 import { demandSurrender, board, updateSurrender, updateBoarding } from './surrender'
 import { spawnShip, updateTriggers } from './scenario'
+import { newStats, sampleWind } from './stats'
 import { SIM_DT, RELOAD_MIN_CREW } from './constants'
 import { SCENARIOS } from '../data/missions'
 
@@ -154,6 +155,7 @@ export const sim: SimApi = {
       objectives: scenario.objectives.map(o => ({ ...o })),
       outcome: 'running',
       scenarioId: scenario.id,
+      stats: newStats(),
     }
     for (const spec of scenario.ships) spawnShip(state, spec)
     scenarioCopies.set(state, copyScenario(scenario))
@@ -194,6 +196,8 @@ export const sim: SimApi = {
     // (8b) nástupnictví vlajky: padne-li velitelská loď hráče, admirál přenese
     // vlajku na jinou loď flotily (prohra až když padne celá flotila)
     updatePlayerCommand(state)
+    // (8c) statistiky pro rozbor po bitvě
+    sampleWind(state)
     // (9) posádka
     updateCrew(state, dt)
     // (10) triggery

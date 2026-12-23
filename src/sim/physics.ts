@@ -145,6 +145,7 @@ export function updateShipPhysics(state: SimState, ship: ShipState, dt: number):
     // loď řízená AI se odtáhne kotvou od břehu, jinak by se o něj rozbila na místě
     // (bez rychlosti se skoro netočí); hráč se z mělčiny musí dostat sám
     if (ship.doctrine !== 'player') ship.pos = kedgeOff(state, ship, prev)
+    if (ship.doctrine === 'player') state.stats.aground += Math.min(ship.hull, AGROUND_DAMAGE) / (ship.hullMax ?? def.hullPoints)
     ship.hull = Math.max(0, ship.hull - AGROUND_DAMAGE)
     // trvalý náraz může loď potopit — pak ji vyřaď a ohlaš (jinak triggery
     // typu „hráč potopen" na terénní poškození nezareagují)
