@@ -115,6 +115,23 @@ export const SHIPYARD: ShipyardEntry[] = [
 export const shipEntry = (classId: string): ShipyardEntry | undefined =>
   SHIPYARD.find(s => s.classId === classId)
 
+/** Pořadí síly trupu v loděnici (−1 = není hráčský trup). */
+const hullRank = (classId: string): number => SHIPYARD.findIndex(e => e.classId === classId)
+
+/**
+ * Smí hráč do mise s vlastní lodí? Admiralita na každý rozkaz přidělí loď, se
+ * kterou mise počítá; vlastní trup ji nahradí, jen když je stejně silný či silnější.
+ */
+export function canSailOwn(ownClass: string, missionClass: string): boolean {
+  const own = hullRank(ownClass), need = hullRank(missionClass)
+  return own >= 0 && own >= need
+}
+
+/** Výchozí volba v briefingu: silnější vlastní loď ano, jinak ta od admirality. */
+export function prefersOwn(ownClass: string, missionClass: string): boolean {
+  return canSailOwn(ownClass, missionClass) && hullRank(ownClass) > hullRank(missionClass)
+}
+
 /** Odměna za misi: kořist (zajaté) vydělá výrazně víc než potopené. */
 export interface MissionResult {
   missionId: string; win: boolean; enemySunk: number; prizes: number; objectivesDone: number

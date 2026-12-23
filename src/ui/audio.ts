@@ -223,7 +223,7 @@ export class AudioManager {
     let nearest = Infinity
     let lowHull = 1
     for (const s of own) {
-      const hp = SHIP_CLASSES[s.classId]?.hullPoints ?? 100
+      const hp = s.hullMax ?? SHIP_CLASSES[s.classId]?.hullPoints ?? 100
       lowHull = Math.min(lowHull, s.hull / hp)
       for (const o of state.ships) {
         if (o.destroyed || o.surrendered || !hostileTo(s.side, o.side)) continue

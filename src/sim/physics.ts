@@ -15,7 +15,7 @@ import {
 } from './vec'
 import { SHIP_CLASSES } from '../data/defs'
 import { sailThrustAccel, oarThrustAccel } from './sail'
-import { groundingAt, shoreRepulsion } from './terrain'
+import { clearanceAt, groundingAt, kedgeOff, shoreRepulsion, steerClear } from './terrain'
 import { windAt } from './wind'
 
 const TACK_RAD = (TACK_ANGLE_DEG * Math.PI) / 180
@@ -90,12 +90,20 @@ export function updateShipPhysics(state: SimState, ship: ShipState, dt: number):
     const avoid = angleOf(rep)
     want = want === null ? avoid : blendAngle(want, avoid, len(rep) * 0.7)
   }
+  // lodě bez hráče na můstku čtou mapu dopředu (ostrovy i mělčiny pod svůj ponor)
+  if (want !== null && ship.doctrine !== 'player') want = steerClear(state, ship, want)
 
   // (2) otáčení k žádanému headingu — potřebuje steerage way (rychlost/vesla)
   if (want !== null) {
     const speed = len(ship.vel)
     let steer = Math.max(STEER_MIN_FACTOR, Math.min(1, speed / STEER_SPEED))
     if (ship.oaring && def.canRow) steer = Math.max(steer, 0.6)
+    // AI, která uvízla přídí ve větru nebo těsně u břehu, si pomůže čluny a zpětnou
+    // kosatkou; jinak by se bez rychlosti otáčela deset minut na místě
+    if (ship.doctrine !== 'player' && ship.sailsUp && steer < 0.5) {
+      const irons = Math.abs(angleDiff(ship.heading, state.wind.dir + Math.PI)) < (NO_GO_DEG * Math.PI) / 180
+      if (irons || clearanceAt(state, ship.pos, def.draft) < 30) steer = 0.5
+    }
     const rate = def.turnRate * ship.subsystems.rudder * steer
     const diff = angleDiff(want, ship.heading)
     const maxTurn = rate * dt
@@ -128,10 +136,15 @@ export function updateShipPhysics(state: SimState, ship: ShipState, dt: number):
   // terénní kolize se jich netýká, jinak by se „potápěly" na vlastním ostrově)
   const prev = { ...ship.pos }
   ship.pos = add(ship.pos, scale(ship.vel, dt))
-  const isl = def.hullCode === 'FORT' ? null : groundingAt(state, ship, ship.pos)
+  // vrak ležící na útesu podle příběhu (nehybná bóje bez plachet) se nerozbíjí dál
+  const wreck = ship.doctrine === 'buoy' && !ship.sailsUp && !ship.oaring
+  const isl = def.hullCode === 'FORT' || wreck ? null : groundingAt(state, ship, ship.pos)
   if (isl) {
     ship.pos = { ...prev }
     ship.vel = scale(ship.vel, 0.1)
+    // loď řízená AI se odtáhne kotvou od břehu, jinak by se o něj rozbila na místě
+    // (bez rychlosti se skoro netočí); hráč se z mělčiny musí dostat sám
+    if (ship.doctrine !== 'player') ship.pos = kedgeOff(state, ship, prev)
     ship.hull = Math.max(0, ship.hull - AGROUND_DAMAGE)
     // trvalý náraz může loď potopit — pak ji vyřaď a ohlaš (jinak triggery
     // typu „hráč potopen" na terénní poškození nezareagují)

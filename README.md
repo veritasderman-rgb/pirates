@@ -36,6 +36,7 @@ npm install
 npm run dev        # vývojový server (Vite) → otevři vypsanou adresu
 npm run build      # produkční build (tsc --noEmit && vite build)
 npm test           # testy (Vitest)
+npm run balance    # obtížnost misí měřená botem (--n 20, --mise mission05, --kontrola)
 ```
 
 **Ovládání:** klik na vlastní loď = výběr · klik na cíl = zaměření · klik na
@@ -43,6 +44,17 @@ vodu = kurz · Shift+táhnutí = posun mapy · kolečko = zoom · mezerník = pa
 `W` plachty · `E` vesla · `Q`/`R` boční salva · `A` auto-palba · `1`/`2`/`3`
 náboj (koule/řetěz/kartáč). Vpravo nahoře je růžice větru s no-go zónou a
 aktuálním bodem plavby vybrané lodi.
+
+## Loď od admirality
+
+Na každou misi přidělí admiralita loď, se kterou mise počítá (= loď hráče ve
+scénáři). Hráč ji má vždy k dispozici v plném stavu. Vlastní loď z loděnice si
+může vzít místo ní, když je stejně silná či silnější; jen jí se pak nese
+poškození do další mise. Vylepšení platí pro obě. Pravidlo je v `canSailOwn`
+(`src/data/profile.ts`).
+
+Po úpravě mise pusť `npm run balance`: bot má s přidělenou lodí vyhrát mise 1–4
+aspoň v 60 %, pozdější ve 30–70 %, a bez rozkazů nejvýš v 10 % her.
 
 ## Architektura
 

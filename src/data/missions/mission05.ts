@@ -56,13 +56,13 @@ export const mission05: Scenario = {
       sailsUp: false, trim: 0,
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Vulture', pos: { x: 3600, y: 1100 }, vel: { x: 0, y: 0 }, heading: 3.4, doctrine: 'buoy',
+      classId: 'sloop-pirate', side: 'enemy', name: 'Vulture', hullMax: 75, pos: { x: 3600, y: 1100 }, vel: { x: 0, y: 0 }, heading: 3.4, doctrine: 'buoy',
     },
     {
-      classId: 'sloop-pirate', side: 'enemy', name: 'Sea Serpent', pos: { x: 3700, y: -1000 }, vel: { x: 0, y: 0 }, heading: 2.9, doctrine: 'buoy',
+      classId: 'sloop-pirate', side: 'enemy', name: 'Sea Serpent', hullMax: 75, pos: { x: 3700, y: -1000 }, vel: { x: 0, y: 0 }, heading: 2.9, doctrine: 'buoy',
     },
     {
-      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf',
+      classId: 'brig-pirate', side: 'enemy', name: 'Black Surf', hullMax: 170,
       pos: { x: 4200, y: 0 }, vel: { x: 0, y: 0 }, heading: Math.PI, doctrine: 'buoy',
       desc: 'Silas Rourke\'s flagship brig — patched, re-gunned, with a crew hungry '
         + 'for plunder. The man who serves Castillan silver.',
@@ -86,7 +86,7 @@ export const mission05: Scenario = {
     },
     {
       id: 'trg-wake', once: true,
-      conditions: [{ kind: 'distanceBelow', shipA: FORTUNA, shipB: FLAG, distance: 2600 }],
+      conditions: [{ kind: 'distanceBelow', shipA: FORTUNA, shipB: FLAG, distance: 3100 }],
       actions: [
         { kind: 'message', text: 'The nest is waking — the pirates are setting sail and the battery is turning!' },
         { kind: 'setDoctrine', shipId: P1, doctrine: 'raider' },

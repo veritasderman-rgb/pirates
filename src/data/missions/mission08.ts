@@ -35,18 +35,21 @@ export const mission08: Scenario = {
     { classId: 'frigate-albion', side: 'player', name: 'HMS Fortuna', pos: { x: 0, y: 0 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'player', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'brig-albion', side: 'player', name: 'HMS Goshawk', pos: { x: -350, y: 600 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'frigate-albion', side: 'player', name: 'HMS Valour', pos: { x: -400, y: -600 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'qship-castilla', side: 'enemy', name: 'Sombra', pos: { x: 3600, y: 200 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Vendaval', pos: { x: 4000, y: 1300 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Aguacero', pos: { x: 4200, y: -900 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'qship-castilla', side: 'enemy', name: 'Sombra', hullMax: 200, pos: { x: 3600, y: 200 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Vendaval', hullMax: 205, pos: { x: 4000, y: 1300 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Aguacero', hullMax: 205, pos: { x: 4200, y: -900 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'buoy', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'courier-castilla', side: 'enemy', name: 'de Vega\'s Courier', pos: { x: 5200, y: 200 }, vel: { x: -4, y: 0 }, heading: Math.PI, doctrine: 'transit', nav: { kind: 'course', dest: { x: 9000, y: 200 }, arriveAtRest: false }, trim: 1, desc: 'A fast courier aboard which Don Cristóbal de Vega is fleeing.' },
-    // 4. spojenec (id 8, na konci pole, ať se neposunou id nepřátel v triggerech)
-    { classId: 'sloop-albion', side: 'player', name: 'HMS Swallow', pos: { x: -400, y: 100 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'chain', engaged: false } },
   ],
 
   objectives: [{ id: 'obj-escort', text: 'Break de Vega\'s escort (Q-ship + 2 frigates)', state: 'open' }],
 
   triggers: [
     { id: 'trg-brief', once: true, conditions: [{ kind: 'time', t: 4 }], actions: [{ kind: 'comm', speaker: 'agent', text: 'Don Cristóbal de Vega: "You have courage, captain, I grant you that. But courage is not a fleet. Sombra, hold them up — we\'ll meet at Cádiz, where Corona awaits you."' }] },
+    // eskorta kryje kurýra a vyrazí, až když se Fortuna přiblíží
+    { id: 'trg-sortie', once: true, conditions: [{ kind: 'distanceBelow', shipA: FORTUNA, shipB: 4, distance: 2600 }], actions: [
+      { kind: 'setDoctrine', shipId: 4, doctrine: 'attack' }, { kind: 'setDoctrine', shipId: 5, doctrine: 'attack' },
+      { kind: 'setDoctrine', shipId: 6, doctrine: 'attack' },
+    ] },
     { id: 'trg-vega-flees', once: true, conditions: [{ kind: 'distanceAbove', shipA: VEGA, shipB: FORTUNA, distance: 6500 }], actions: [{ kind: 'comm', speaker: 'mate', text: 'Rusk: "The courier is gone, we can\'t catch her. But his escort stayed — let\'s break it, and de Vega sails to the finale stripped bare."' }] },
     { id: 'e4a', once: true, conditions: [{ kind: 'shipDestroyed', shipId: 4 }], actions: [{ kind: 'setFlag', flag: 'e4' }] },
     { id: 'e4b', once: true, conditions: [{ kind: 'shipSurrendered', shipId: 4 }], actions: [{ kind: 'setFlag', flag: 'e4' }] },

@@ -35,11 +35,9 @@ export const mission07: Scenario = {
     { classId: 'frigate-albion', side: 'player', name: 'HMS Fortuna', pos: { x: 0, y: 0 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'player', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'brig-albion', side: 'player', name: 'HMS Goshawk', pos: { x: -350, y: 550 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
     { classId: 'sloop-albion', side: 'player', name: 'HMS Swallow', pos: { x: -350, y: -500 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'chain', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Tormenta', pos: { x: 3800, y: 300 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Relámpago', pos: { x: 4100, y: 1400 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    { classId: 'frigate-castilla', side: 'enemy', name: 'Trueno Menor', pos: { x: 4100, y: -1200 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
-    // 4. spojenec (id 7, na konci pole, ať se neposunou id nepřátel v triggerech)
-    { classId: 'frigate-albion', side: 'player', name: 'HMS Valour', pos: { x: -350, y: 100 }, vel: { x: 3, y: 0 }, heading: 0, doctrine: 'raider', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Tormenta', hullMax: 100, pos: { x: 3800, y: 300 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Relámpago', hullMax: 100, pos: { x: 4100, y: 1400 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
+    { classId: 'frigate-castilla', side: 'enemy', name: 'Trueno Menor', hullMax: 100, pos: { x: 4100, y: -1200 }, vel: { x: -3, y: 0 }, heading: Math.PI, doctrine: 'attack', fireControl: { mode: 'auto', shot: 'round', engaged: false } },
   ],
 
   objectives: [{ id: 'obj-squadron', text: 'Take out the Castillan squadron (3 frigates)', state: 'open' }],

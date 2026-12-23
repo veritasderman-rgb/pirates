@@ -19,7 +19,7 @@ function pickTarget(state: SimState, ship: ShipState, ok: (o: ShipState) => bool
     if (other.destroyed || other.surrendered) continue
     if (!hostileTo(ship.side, other.side)) continue
     if (!ok(other)) continue
-    const hp = SHIP_CLASSES[other.classId]?.hullPoints ?? 100
+    const hp = other.hullMax ?? SHIP_CLASSES[other.classId]?.hullPoints ?? 100
     const frac = other.hull / hp
     const d = dist(ship.pos, other.pos)
     if (frac < bestHull - 0.001 || (Math.abs(frac - bestHull) <= 0.001 && d < bestDist)) {

@@ -441,4 +441,6 @@ export const CS_EXTRA: Record<string, string> = {
   'Open sea': 'Otevřené moře',
   'Islands': 'Ostrovy',
   'Reef': 'Útes',
+  'A smuggler is over the horizon with her cargo — the run got through.':
+    'Pašerák je i s nákladem za obzorem. Kontraband prošel.',
 }

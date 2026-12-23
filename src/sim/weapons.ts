@@ -321,7 +321,7 @@ export function applyHit(state: SimState, ship: ShipState, ball: Ball, from: Vec
   const before = ship.hull
   ship.hull = Math.max(0, ship.hull - hullDmg)
   const def = SHIP_CLASSES[ship.classId]
-  const hp = def?.hullPoints ?? 100
+  const hp = ship.hullMax ?? def?.hullPoints ?? 100
 
   // morálka klesá se ztrátou trupu a posádky
   ship.morale = Math.max(0, ship.morale
