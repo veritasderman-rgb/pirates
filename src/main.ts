@@ -379,7 +379,9 @@ function showCampaignMap(): void {
     + `</div>`
     + `<div class="cm-wrap"><svg viewBox="0 0 1000 600" class="cm-map">${isles}${routes}${nodes}${marker}</svg></div>`
     + (allUnlocked ? `<div class="fc-hint" style="color:#e8c874">${t('🔓 DEV: all missions unlocked (append ')}<b>?unlock=off</b>${t(' to the URL to restore normal progression).')}</div>` : '')
-    + `<div class="fc-hint">${t('Click a port (node) = set sail on the mission. A cleared mission (✔) unlocks the next. Cleared ones can be replayed (smaller reward). At port, buy a new hull or upgrade the one you have.')}</div>`)
+    + `<div class="fc-hint">${t('Click a port (node) = set sail on the mission. A cleared mission (✔) unlocks the next. Cleared ones can be replayed (smaller reward). At port, buy a new hull or upgrade the one you have.')}</div>`
+    // licence CC BY 4.0 vyžaduje uvést autora
+    + `<div class="fc-hint" style="opacity:.65;font-size:11px">Palm trees: <a href="https://sketchfab.com/3d-models/palm-trees-55690379305145488e20afb05fc687e6" target="_blank" rel="noopener" style="color:inherit">YadroGames (Erroratten)</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a>, modified</div>`)
   el.querySelector('.box')!.classList.add('wide')
   el.querySelector('#btn-port')!.addEventListener('click', () => { el.remove(); showOutfitting() })
   el.querySelector('#btn-store')?.addEventListener('click', () => { el.remove(); showStore() })
