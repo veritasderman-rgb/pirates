@@ -491,6 +491,13 @@ export class Plot3D implements Renderer {
       this.held.delete(e.pointerId)
       if (eaten.delete(e.pointerId)) stop(e)
     }, true)
+    // dotyková gesta (zoom, otáčení) chodí vlastními událostmi, spolknout se musí taky
+    let touch = false
+    for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) window.addEventListener(k, e => {
+      if (eaten.size) touch = true
+      if (touch && e.target === this.canvas) stop(e)
+      if (!e.touches.length) touch = false
+    }, true)
     const skip = (): void => this.director.skip(this.now())
     window.addEventListener('keydown', skip, true)
     this.canvas.addEventListener('wheel', skip, { capture: true, passive: true })
