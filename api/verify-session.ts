@@ -3,9 +3,9 @@
  * podepsaný licenční token. Nikdy nevěří klientovu tvrzení o platbě — přeptá se
  * Stripe. Env: STRIPE_SECRET_KEY, LICENSE_SIGNING_SECRET.
  */
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_lib/http.js'
 import Stripe from 'stripe'
-import { signLicense } from './_lib/license'
+import { signLicense } from './_lib/license.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method not allowed' }); return }

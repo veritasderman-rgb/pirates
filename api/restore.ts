@@ -5,9 +5,9 @@
  * 'always' při checkoutu. (Mírný abuse vektor; MVP, viz docs.)
  * Env: STRIPE_SECRET_KEY, LICENSE_SIGNING_SECRET.
  */
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_lib/http.js'
 import Stripe from 'stripe'
-import { signLicense } from './_lib/license'
+import { signLicense } from './_lib/license.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method not allowed' }); return }
@@ -16,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (!key || !secret) { res.status(500).json({ error: 'payments not configured' }); return }
 
   const body = (req.body ?? {}) as { email?: string }
-  const email = body.email?.trim().toLowerCase()
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
   if (!email) { res.status(400).json({ error: 'missing email' }); return }
 
   try {

@@ -3,8 +3,24 @@
  * URL, kam klient přesměruje. Secret key jen ze serverového env — nikdy do
  * klienta. Env: STRIPE_SECRET_KEY, STRIPE_PRICE_ID.
  */
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_lib/http.js'
 import Stripe from 'stripe'
+
+/** Návrat z platby jen na adresu, ze které požadavek přišel. */
+export function safeOrigin(origin: unknown, host: string | undefined): string {
+  if (typeof origin === 'string') {
+    try {
+      const u = new URL(origin)
+      if (u.host === host && (u.protocol === 'https:' || u.protocol === 'http:')) return u.origin
+    } catch { /* neplatná adresa */ }
+  }
+  return `https://${host}`
+}
+
+/** Jen cesta v rámci webu, bez dotazu a kotvy. */
+export function safePath(path: unknown): string {
+  return typeof path === 'string' && /^\/(?!\/)[^?#\\\s]*$/.test(path) ? path : '/'
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'POST') { res.status(405).json({ error: 'method not allowed' }); return }
@@ -13,8 +29,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (!key || !price) { res.status(500).json({ error: 'payments not configured' }); return }
 
   const body = (req.body ?? {}) as { origin?: string; path?: string }
-  const origin = body.origin || `https://${req.headers.host}`
-  const path = body.path || '/'
+  const host = req.headers.host
+  const origin = safeOrigin(body.origin, host)
+  const path = safePath(body.path)
 
   try {
     const stripe = new Stripe(key)
