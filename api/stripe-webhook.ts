@@ -4,7 +4,7 @@
  * později sem přijde zápis nároku do DB (Fáze 2). Idempotentní.
  * Env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
  */
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_lib/http.js'
 import Stripe from 'stripe'
 
 export const config = { api: { bodyParser: false } }
@@ -34,7 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object as Stripe.Checkout.Session
       // fulfillment: pro MVP jen log; sem později zápis nároku do DB podle e-mailu
-      console.log('purchase completed', session.id, session.customer_details?.email)
+      console.log('purchase completed', session.id)
     }
     res.status(200).json({ received: true })
   } catch {
