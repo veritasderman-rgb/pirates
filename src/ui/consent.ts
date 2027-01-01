@@ -38,8 +38,10 @@ function storedChoice(): Choice | null {
 function ensureGtag(): (...args: unknown[]) => void {
   window.dataLayer = window.dataLayer || []
   if (!window.gtag) {
-    window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer!.push(args)
+    // Musí to být objekt `arguments`, ne pole z `...args`: gtag.js příkazy
+    // předané jako pole tiše ignoruje a do GA pak neodejde ani jedno měření.
+    window.gtag = function gtag() {
+      window.dataLayer!.push(arguments)
     }
   }
   return window.gtag
